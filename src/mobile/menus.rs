@@ -80,7 +80,11 @@ pub fn account(s: Store, nav: Nav) -> impl IntoElement {
                             nav.add_to.set(Some(id))
                         }))
                         .child(when(
-                            move || category.is_some(),
+                            // Only the user's categories: the key reminder's has no members to take out.
+                            {
+                                let user_category = category_name.is_some();
+                                move || user_category
+                            },
                             move || {
                                 let name = category_name.clone().unwrap_or_default();
                                 ui::menu_item(Icon::FolderMinus, move || s.fmt("Remove from “{}”", &[&name]), false).on_press(move || {

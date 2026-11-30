@@ -27,6 +27,8 @@ updater and for scripts; you don't need them to install. Each release's notes ar
   images, select a QR code on screen, or scan one with the camera.
 - **Organizing**: search, categories with multiple membership, drag to reorder, site icons fetched from each account's
   own website (optional).
+- **Key reminders**: a notification and an "Overdue" category for accounts added 30, 60, 180 or 360 days ago, so you
+  can change their keys on the websites.
 - **Vault**: Argon2id + AES-256-GCM, master password with strength rules, auto-lock, lock on sleep and screen lock,
   delays after failed attempts, Touch ID backed by the Secure Enclave, a last-good copy to roll back to.
 - **Backup and sync**: a folder, iCloud, WebDAV, Nextcloud, a Synology NAS (QuickConnect included), Dropbox, OneDrive or

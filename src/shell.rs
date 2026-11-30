@@ -377,9 +377,7 @@ fn toolbar(s: Store) -> impl IntoElement {
                     }
                     s.category
                         .get()
-                        .and_then(|id| {
-                            s.projection.with(|p| p.categories.iter().find(|c| c.id == id).map(|c| SharedString::from(c.name.clone())))
-                        })
+                        .and_then(|id| s.category_name(id))
                         // Linux: the sidebar's header already names the app, so the toolbar names the scope.
                         .unwrap_or_else(|| if look() == Look::Linux && !collapsed() { s.label("All") } else { "Safay".into() })
                 },

@@ -348,6 +348,10 @@ impl Reorder {
         if self.suppressed.get() || self.dragged.get_untracked().is_some() {
             return;
         }
+        // The key reminder's category has no order of its own.
+        if self.kind == Kind::Accounts && self.s.category.get_untracked() == Some(safay_app::core::reminder::CATEGORY_ID) {
+            return;
+        }
         let order = self.ids();
         let Some(index) = order.iter().position(|o| *o == id) else { return };
         self.original.replace(order.clone());

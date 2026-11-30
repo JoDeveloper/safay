@@ -357,6 +357,8 @@ pub struct Store {
     pub use_export_password: Signal<bool>,
     pub scanned: Signal<Zeroizing<String>>,
     pub highlight: Signal<Option<usize>>,
+    /// The key reminder was pressed: its category shows once the vault is open and the category is there.
+    overdue_pending: Signal<bool>,
     pub search: Stored<ElementRef>,
     /// The owner of the window content the store was made in: tasks and timers outlive the view that started them (a Lock button
     /// unmounts as the vault locks, and must not take the refresh it started with it).
@@ -366,6 +368,9 @@ pub struct Store {
     loaded_preferences: Signal<bool>,
     system_language: Language,
 }
+/// The key reminder's notification.
+const KEY_REMINDER: &str = "key-reminder";
+
 impl Store {
     pub fn new(controller: Arc<Controller>, fixture: bool, surface: Surface) -> Self {
         let clipboard: Arc<dyn safay_app::clipboard::SecretClipboard> = if fixture {
@@ -473,6 +478,7 @@ impl Store {
             use_export_password: signal(true),
             scanned: signal(Zeroizing::new(String::new())),
             highlight: signal(None),
+            overdue_pending: signal(false),
             search: stored(element_ref()),
             owner: stored(Owner::current()),
             fixture,
@@ -687,7 +693,10 @@ impl Store {
                             self.clear();
                             self.sheet.set(None);
                         }
-                        if self.category.get().is_some_and(|c| !projection.categories.iter().any(|x| x.id == c)) {
+                        if self.category.get().is_some_and(|c| {
+                            !projection.categories.iter().any(|x| x.id == c)
+                                && (c != safay_app::core::reminder::CATEGORY_ID || projection.key_due == 0)
+                        }) {
                             self.category.set(None);
                         }
                         // A projection read before a settings write finished would put the old choice back.
@@ -1533,6 +1542,88 @@ impl Store {
             }
         });
     }
+    /// Key reminders (the main window): checked when the vault opens and then daily while it stays open; a pressed
+    /// reminder shows its category.
+    fn watch_key_reminders(self) {
+        if self.surface != Surface::Main {
+            return;
+        }
+        let was_unlocked = signal(false);
+        effect(move || {
+            let unlocked = self.unlocked();
+            if untracked(|| was_unlocked.get()) != unlocked {
+                was_unlocked.set(unlocked);
+                if unlocked {
+                    untracked(|| self.check_key_reminder());
+                }
+            }
+        });
+        set_interval(Duration::from_secs(24 * 60 * 60), move || self.check_key_reminder());
+        self.task(async move {
+            loop {
+                if nsh_core::element::next_notification_press().await == KEY_REMINDER {
+                    self.overdue_pending.set(true);
+                    platform::open_main();
+                    if self.show_overdue() {
+                        self.refresh();
+                    }
+                }
+            }
+        });
+    }
+    /// Shows the key reminder when one is due on this device ([`Session::key_reminder`]), and the category of a reminder
+    /// pressed while the vault was locked.
+    fn check_key_reminder(self) {
+        if !self.unlocked() {
+            return;
+        }
+        let controller = self.controller.get();
+        let epoch = controller.epoch();
+        self.task(async move {
+            let Ok(Ok(due)) = blocking(move || controller.run(epoch, |s| s.key_reminder())).await else { return };
+            if self.show_overdue() {
+                self.refresh();
+            }
+            if let Some(count) = due {
+                self.show_key_reminder(count).await;
+            }
+        });
+    }
+    /// The system notification: how many accounts, never which. The permission is asked for the first time one is due.
+    async fn show_key_reminder(self, count: usize) {
+        use nsh_core::{
+            element,
+            notifications::{Notification, NotificationPermission},
+        };
+        let mut permission = element::notification_permission().await;
+        if permission == NotificationPermission::Default {
+            permission = element::request_notification_permission().await;
+        }
+        if permission != NotificationPermission::Granted {
+            return;
+        }
+        let days = self.preferences.get_untracked().key_reminder_days.to_string();
+        let body = self.count("key-reminder", count).replacen("{}", &days, 1);
+        element::show_notification(Notification::new(KEY_REMINDER, self.label("Change your 2FA keys").to_string(), body)).await;
+    }
+    /// A category's name: the user's, or the key reminder's while it shows.
+    pub fn category_name(self, id: Uuid) -> Option<SharedString> {
+        if id == safay_app::core::reminder::CATEGORY_ID {
+            return self.projection.with(|p| p.key_due > 0).then(|| self.label("Overdue"));
+        }
+        self.projection.with(|p| p.categories.iter().find(|c| c.id == id).map(|c| SharedString::from(c.name.clone())))
+    }
+    /// Selects the key reminder's category after the reminder was pressed, once the vault is open; `true` when it did
+    /// (the next projection shows it, or All when the category is gone).
+    fn show_overdue(self) -> bool {
+        if !self.overdue_pending.get_untracked() || !self.unlocked() {
+            return false;
+        }
+        self.overdue_pending.set(false);
+        self.trash.set(false);
+        self.category.set(Some(safay_app::core::reminder::CATEGORY_ID));
+        true
+    }
     /// Removes what has been in Recently Deleted for thirty days (the main window: on unlocking, then hourly).
     fn purge_deleted(self) {
         if self.surface != Surface::Main || !self.unlocked() {
@@ -1680,10 +1771,12 @@ impl Store {
     /// state). Only the newest choice is written, and a failed write puts back what is stored and reports it.
     pub fn update_preferences(self, update: impl FnOnce(&mut safay_app::preferences::Preferences) + Send + 'static) {
         let mut next = self.preferences.get();
+        let before = (next.key_reminders, next.key_reminder_days);
         update(&mut next);
         if self.loaded_preferences.get() && next == self.preferences.get() {
             return;
         }
+        let reminders_changed = before != (next.key_reminders, next.key_reminder_days);
         self.apply_preferences(next);
         let ticket = prefs::begin();
         let controller = self.controller.get();
@@ -1705,6 +1798,10 @@ impl Store {
                         // Other windows (the main window, the panel) pick the change up.
                         self.seen_revision.set(controller.revision() + 1);
                         controller.touch();
+                        // The key reminder's category follows its settings.
+                        if reminders_changed {
+                            self.refresh();
+                        }
                     }
                     Ok(Err(e)) => {
                         self.fail(e);
@@ -1772,6 +1869,7 @@ impl Store {
             }
         });
         set_interval(Duration::from_secs(60 * 60), move || self.purge_deleted());
+        self.watch_key_reminders();
         effect(move || {
             if self.trash.get() && self.ready.get() && self.projection.with(|p| p.unlocked && p.deleted_count == 0) {
                 self.trash.set(false);

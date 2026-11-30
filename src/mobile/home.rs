@@ -141,10 +141,7 @@ fn header(s: Store, nav: Nav, wide: bool) -> impl IntoElement {
         }
         match s.category.get() {
             None => s.label("All"),
-            Some(id) => s
-                .projection
-                .with(|p| p.categories.iter().find(|c| c.id == id).map(|c| SharedString::from(c.name.clone())))
-                .unwrap_or_default(),
+            Some(id) => s.category_name(id).unwrap_or_default(),
         }
     };
     view()
@@ -352,10 +349,7 @@ fn sidebar_rows(s: Store, nav: Nav) -> impl IntoElement {
                     )
                     .on_press(move || select(None)),
                 )
-                .child(when(
-                    move || s.projection.with(|p| !p.categories.is_empty()),
-                    move || ui::section_title(move || s.label("Categories")).pl(px(8.0)).pt(px(16.0)),
-                ))
+                .child(when(move || has_categories(s), move || ui::section_title(move || s.label("Categories")).pl(px(8.0)).pt(px(16.0))))
                 .child(each(
                     move || s.projection.with(|p| p.categories.clone()),
                     |c| c.id,
@@ -368,6 +362,18 @@ fn sidebar_rows(s: Store, nav: Nav) -> impl IntoElement {
                             move || s.category.get() == Some(id),
                         )
                         .on_press(move || select(Some(id)))
+                    },
+                ))
+                .child(when(
+                    move || s.projection.with(|p| p.key_due > 0),
+                    move || {
+                        side_row(
+                            Icon::Clock,
+                            move || s.label("Overdue"),
+                            move || Some(s.projection.with(|p| p.key_due)),
+                            move || s.category.get() == Some(OVERDUE),
+                        )
+                        .on_press(move || select(Some(OVERDUE)))
                     },
                 ))
                 .child(
@@ -410,8 +416,10 @@ fn side_row(
 /// Whether there are categories to choose from: without any, the chips are not shown ("Manage Categories" stays in
 /// the menu).
 fn has_categories(s: Store) -> bool {
-    s.projection.with(|p| !p.categories.is_empty())
+    s.projection.with(|p| !p.categories.is_empty() || p.key_due > 0)
 }
+/// The key reminder's category: due accounts on this device, after the user's categories.
+const OVERDUE: safay_app::Uuid = safay_app::core::reminder::CATEGORY_ID;
 
 /// The categories as chips above the accounts, staying there as they scroll.
 fn chips(s: Store, nav: Nav) -> impl IntoElement {
@@ -435,6 +443,13 @@ fn chips(s: Store, nav: Nav) -> impl IntoElement {
                     let id = c.with_untracked(|c| c.id);
                     ui::chip(move || c.with(|c| SharedString::from(c.name.clone())), move || s.category.get() == Some(id), None)
                         .on_press(move || select(Some(id)))
+                },
+            ))
+            .child(when(
+                move || s.projection.with(|p| p.key_due > 0),
+                move || {
+                    ui::chip(move || s.label("Overdue"), move || s.category.get() == Some(OVERDUE), None)
+                        .on_press(move || select(Some(OVERDUE)))
                 },
             ))
             .child(

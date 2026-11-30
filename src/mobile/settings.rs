@@ -57,6 +57,29 @@ pub fn page(s: Store, nav: Nav) -> impl IntoElement {
             nav.push(Page::ChangePassword)
         })
         .into_element();
+    let reminder_note = move || s.label("Notifies you when accounts are old enough that you should change their keys on the websites");
+    let key_reminders = ui::switch_row(
+        ui::round_tile(Icon::Refresh, false),
+        move || s.label("Key Reminders"),
+        Rc::new(reminder_note),
+        move || preferences().key_reminders,
+    )
+    .test_id("key-reminders")
+    .on_press(move |_: &()| {
+        let on = !preferences().key_reminders;
+        s.update_preferences(move |p| p.key_reminders = on)
+    })
+    .into_element();
+    let reminder_days = ui::picker_row(
+        "key-reminder-days",
+        ui::round_tile(Icon::Clock, false),
+        move || s.label("Remind After"),
+        move || s.count("days", preferences().key_reminder_days as usize),
+        move || safay_app::core::reminder::DAYS.iter().map(|d| (*d, s.count("days", *d as usize))).collect(),
+        move || preferences().key_reminder_days,
+        move |d| s.update_preferences(move |p| p.key_reminder_days = d),
+        move || nav.dialog.set(Some(Dialog::KeyReminder)),
+    );
     let icons_note = move || s.label("Each icon comes straight from the account’s website.");
     let site_icons = ui::switch_row(
         ui::round_tile(Icon::Photo, false),
@@ -162,6 +185,9 @@ pub fn page(s: Store, nav: Nav) -> impl IntoElement {
         column
             .child(ui::group(vec![auto_lock, change_password]))
             .child(gap())
+            .child(ui::group(vec![key_reminders, reminder_days]))
+            .child(ui::footer(reminder_note))
+            .child(gap())
             .child(ui::group(vec![site_icons]))
             .child(ui::footer(icons_note))
             .child(super::backup::section(s, nav))
@@ -177,7 +203,7 @@ pub fn page(s: Store, nav: Nav) -> impl IntoElement {
     } else {
         let mut security = Vec::new();
         security.extend(biometric);
-        security.extend([auto_lock, change_password, site_icons]);
+        security.extend([auto_lock, key_reminders, reminder_days, change_password, site_icons]);
         column
             .child(ui::section_title(move || s.label("Security")))
             .child(ui::group(security))

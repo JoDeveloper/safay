@@ -17,6 +17,7 @@
         "dbapi-8-emm"
       ]
     },
+    "notifications": true,
     "picker": true,
     "share": true,
     "statusBar": true,

@@ -636,6 +636,20 @@ fn security(s: Store) -> impl IntoElement {
             },
             None,
         );
+        let reminder_days = choice(
+            s,
+            "Remind After",
+            move || {
+                safay_app::core::reminder::DAYS.into_iter().map(|d| SelectItem::new(d.to_string(), s.count("days", d as usize))).collect()
+            },
+            move || s.preferences.get().key_reminder_days.to_string().into(),
+            move |v| {
+                if let Ok(d) = v.parse::<u32>() {
+                    s.update_preferences(move |p| p.key_reminder_days = d)
+                }
+            },
+            None,
+        );
         // Touch ID and the failure delay share one group.
         let mut unlocking = Vec::new();
         if crate::platform::supports::BIOMETRIC {
@@ -695,6 +709,21 @@ fn security(s: Store) -> impl IntoElement {
                     auto_lock,
                 )
                 .into_element(),
+            ]))
+            .child(section(vec![
+                row(
+                    s,
+                    "Key Reminders",
+                    help(s, "Notifies you when accounts are old enough that you should change their keys on the websites"),
+                    switch_control(
+                        move || s.label("Key Reminders"),
+                        move || s.preferences.get().key_reminders,
+                        move || s.busy.get(),
+                        move |v| s.update_preferences(move |p| p.key_reminders = v),
+                    ),
+                )
+                .into_element(),
+                row(s, "Remind After", help(s, "Due accounts gather in a category until you replace them"), reminder_days).into_element(),
             ]))
             .child(section(vec![
                 row(

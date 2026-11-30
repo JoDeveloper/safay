@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ## [Unreleased]
 
+### Added
+
+- **Key reminders**: accounts added 180 days ago or more gather under "Overdue" and you get a reminder to change their keys.
+
 ### Changed
 
 - **Recently added**: a dot marks accounts you added in the last 12 hours, on your phone and tablet as well as your computer.

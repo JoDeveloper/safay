@@ -1,7 +1,8 @@
 //! Single-owner vault state. All operations run off the UI thread and commit before publishing changes.
 use crate::storage::{MAX_FILE_BYTES, Repository, StorageError};
 use safay_core::{
-    Account, OtpType, Placeholders, TotpAlgorithm, canonical, category, dedup, import, otpauth, password, search, site_icon, totp, trash,
+    Account, OtpType, Placeholders, TotpAlgorithm, canonical, category, dedup, import, otpauth, password, reminder, search, site_icon,
+    totp, trash,
     vault::{self, VaultContents, VaultError, VaultKey},
 };
 use std::{
@@ -250,6 +251,9 @@ pub struct Projection {
     pub unlocked: bool,
     pub rows: Vec<Row>,
     pub categories: Vec<CategoryRow>,
+    /// How many accounts are due for a new key ([`reminder::due`]; 0 while key reminders are off): the key reminder's
+    /// category ([`reminder::CATEGORY_ID`]) shows while there are any. It is not among [`Self::categories`].
+    pub key_due: usize,
     /// Recently Deleted, most recently deleted first (narrowed by the search, as the rows are).
     pub deleted: Vec<DeletedRow>,
     /// How many accounts are in Recently Deleted, whatever the search.
@@ -364,8 +368,14 @@ impl Session {
     pub fn preferences(&self) -> crate::preferences::Preferences {
         self.preferences
     }
+    /// The last key reminder shown is the session's to record ([`Self::key_reminder`]): a window's older copy of the
+    /// preferences never puts it back.
     pub fn set_preferences(&mut self, next: crate::preferences::Preferences) -> Result<(), Error> {
-        let next = next.validated();
+        let next = crate::preferences::Preferences {
+            key_reminder_shown_ms: self.preferences.key_reminder_shown_ms,
+            key_reminder_newest_ms: self.preferences.key_reminder_newest_ms,
+            ..next.validated()
+        };
         if self.preferences.failure_delay && !next.failure_delay {
             return Err(Error::Locked);
         }
@@ -702,14 +712,21 @@ impl Session {
             .iter()
             .map(|c| CategoryRow { id: c.id, name: c.name.clone(), count: c.account_ids.iter().filter(|id| active(id)).count() })
             .collect();
+        let now = self.clock.wall();
+        let due = if self.preferences.key_reminders {
+            reminder::due(&contents.0.accounts, now, self.preferences.key_reminder_days)
+        } else {
+            Vec::new()
+        };
+        p.key_due = due.len();
         let accounts: Vec<&Account> = match category {
+            Some(reminder::CATEGORY_ID) if !due.is_empty() => due,
             Some(id) => {
                 let cat = contents.0.categories.iter().find(|c| c.id == id).ok_or(Error::NotFound)?;
                 cat.account_ids.iter().filter_map(|id| contents.0.accounts.iter().find(|a| a.id == *id)).collect()
             }
             None => contents.0.accounts.iter().collect(),
         };
-        let now = self.clock.wall();
         let cats = &contents.0.categories;
         let found = |a: &&Account| {
             search::matches_search(&a.issuer, &a.username, query)
@@ -956,6 +973,29 @@ impl Session {
         let next = Sensitive(trash::removing(contents, &due));
         self.persist(next)?;
         Ok(true)
+    }
+    /// Whether to remind about keys now on this device ([`reminder::remind`]): the number of due accounts, recorded as
+    /// shown; `None` while none is due, reminders are off, or the last reminder is recent.
+    pub fn key_reminder(&mut self) -> Result<Option<usize>, Error> {
+        self.guard()?;
+        let now = self.clock.wall();
+        let prefs = self.preferences;
+        if !prefs.key_reminders {
+            return Ok(None);
+        }
+        let contents = &self.contents.as_ref().ok_or(Error::Locked)?.0;
+        let due = reminder::due(&contents.accounts, now, prefs.key_reminder_days);
+        let shown = reminder::Shown { at_ms: prefs.key_reminder_shown_ms, newest_ms: prefs.key_reminder_newest_ms };
+        let (count, remind) = (due.len(), reminder::remind(&due, shown, now));
+        let Some(shown) = remind else { return Ok(None) };
+        let next = crate::preferences::Preferences {
+            key_reminder_shown_ms: shown.at_ms,
+            key_reminder_newest_ms: shown.newest_ms,
+            ..self.preferences
+        };
+        self.repo.set_preferences(next)?;
+        self.preferences = next;
+        Ok(Some(count))
     }
     pub fn category(&mut self, id: Option<Uuid>, name: &str) -> Result<(), Error> {
         self.guard()?;

@@ -46,6 +46,7 @@ pub enum Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Dialog {
     AutoLock,
+    KeyReminder,
     Language,
     BackupPassword,
 }

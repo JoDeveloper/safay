@@ -71,6 +71,13 @@ pub struct Preferences {
     pub skipped_update: Option<(u32, u32, u32)>,
     /// The third-party plugin interface (Alfred, Raycast, Tinycast through AppleScript; macOS). Off by default.
     pub launcher: bool,
+    /// Reminds to change the keys of accounts added [`Self::key_reminder_days`] ago or more (default on).
+    pub key_reminders: bool,
+    /// One of [`safay_core::reminder::DAYS`].
+    pub key_reminder_days: u32,
+    /// The last key reminder shown on this device (Unix ms) and its newest due account's creation time.
+    pub key_reminder_shown_ms: i64,
+    pub key_reminder_newest_ms: i64,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -95,6 +102,10 @@ impl Default for Preferences {
             last_update_check_ms: 0,
             skipped_update: None,
             launcher: false,
+            key_reminders: true,
+            key_reminder_days: safay_core::reminder::DEFAULT_DAYS,
+            key_reminder_shown_ms: 0,
+            key_reminder_newest_ms: 0,
         }
     }
 }
@@ -102,6 +113,9 @@ impl Preferences {
     /// Out-of-range values fall back to defaults; the tray and the Dock icon are never both hidden.
     pub fn validated(self) -> Self {
         let mut next = if [1, 5, 15, 30].contains(&self.auto_lock_minutes) { self } else { Self { auto_lock_minutes: 5, ..self } };
+        if !safay_core::reminder::DAYS.contains(&next.key_reminder_days) {
+            next.key_reminder_days = safay_core::reminder::DEFAULT_DAYS;
+        }
         if !next.tray_icon && next.dock_icon == DockIcon::Never {
             next.dock_icon = DockIcon::MainWindow;
         }
@@ -137,6 +151,12 @@ mod capture_and_scope_tests {
         assert!(!p.cards);
         assert_eq!(p.hotkey_capture, Some(Hotkey { key: 0, modifiers: 0x100 | 0x800 }));
         assert_eq!(p.menu_bar_category, None);
+        assert_eq!((p.key_reminders, p.key_reminder_days, p.key_reminder_shown_ms), (true, 180, 0));
+    }
+    #[test]
+    fn key_reminder_days_are_one_of_the_choices() {
+        assert_eq!(Preferences { key_reminder_days: 60, ..Default::default() }.validated().key_reminder_days, 60);
+        assert_eq!(Preferences { key_reminder_days: 7, ..Default::default() }.validated().key_reminder_days, 180);
     }
     #[test]
     fn capture_shortcut_never_duplicates_another() {

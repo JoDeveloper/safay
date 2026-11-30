@@ -108,6 +108,10 @@ pub fn controller_with(locked: bool, total: usize) -> Arc<Controller> {
         Ok(())
     })
     .expect("demo samples");
+    // The demo vault some days on: `SAFAY_DEMO_LATER=<days>` (key reminders fall due).
+    if let Some(days) = std::env::var("SAFAY_DEMO_LATER").ok().and_then(|d| d.parse::<u64>().ok()) {
+        clock.0.store(FROZEN + days * 86_400, Ordering::SeqCst);
+    }
     let _ = FixtureClock;
     c
 }

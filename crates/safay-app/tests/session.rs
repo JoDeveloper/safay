@@ -568,3 +568,42 @@ fn steam_and_battle_net_accounts_keep_fixed_parameters() {
     five.digits = 5;
     assert_eq!(s.save_account(&five), Err(Error::Fields), "five digits is not a TOTP setting");
 }
+#[test]
+fn key_reminders_show_due_accounts_and_repeat_weekly() {
+    use safay_app::core::reminder::CATEGORY_ID;
+    let (mut s, _, time, _) = setup();
+    s.create(PASSWORD, false).unwrap();
+    s.save_account(&draft()).unwrap();
+    assert_eq!(s.key_reminder(), Ok(None));
+    assert_eq!(s.projection("", None).unwrap().key_due, 0);
+    assert_eq!(s.projection("", Some(CATEGORY_ID)).err(), Some(Error::NotFound));
+
+    let day = 24 * 60 * 60;
+    time.advance(180 * day);
+    s.lock();
+    s.unlock(PASSWORD).unwrap();
+    // The category is worked out, never stored: the vault has no categories.
+    let p = s.projection("", Some(CATEGORY_ID)).unwrap();
+    assert_eq!((p.key_due, p.rows.len(), p.categories.len()), (1, 1, 0));
+    assert_eq!(s.key_reminder(), Ok(Some(1)));
+    // Shown once on this device; the same accounts come up again a week later.
+    assert_eq!(s.key_reminder(), Ok(None));
+    time.advance(7 * day);
+    s.lock();
+    s.unlock(PASSWORD).unwrap();
+    assert_eq!(s.key_reminder(), Ok(Some(1)));
+
+    // Off: no category and no reminder.
+    s.set_preferences(safay_app::preferences::Preferences { key_reminders: false, ..s.preferences() }).unwrap();
+    assert_eq!(s.projection("", None).unwrap().key_due, 0);
+    s.set_preferences(safay_app::preferences::Preferences { key_reminders: true, ..s.preferences() }).unwrap();
+
+    // The old account replaced by a new one: nothing is due.
+    let old = s.projection("", None).unwrap().rows[0].id;
+    let mut renewed = draft();
+    renewed.username = "renewed@example.invalid".into();
+    s.save_account(&renewed).unwrap();
+    s.delete_account(old).unwrap();
+    assert_eq!(s.projection("", None).unwrap().key_due, 0);
+    assert_eq!(s.key_reminder(), Ok(None));
+}

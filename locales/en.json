@@ -32,5 +32,9 @@
   "days-left.one": "{} day",
   "days-left.other": "{} days",
   "accounts_n.one": "{} account",
-  "accounts_n.other": "{} accounts"
+  "accounts_n.other": "{} accounts",
+  "days.one": "{} day",
+  "days.other": "{} days",
+  "key-reminder.one": "{} account was added more than {} days ago. Change its key on the website.",
+  "key-reminder.other": "{} accounts were added more than {} days ago. Change their keys on the websites."
 }

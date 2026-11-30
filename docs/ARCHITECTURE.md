@@ -113,6 +113,21 @@ after deletion — checked when the vault opens and hourly — or when the user 
 it, the account is removed and its secret wiped. Versions 1.1 and earlier ignore the field: they show such an account as in
 use, and drop the deletion if they save the vault.
 
+## Key reminders
+
+An account is due for a new key once its `createdAt` is the chosen number of days ago (`safay_core::reminder`; 30, 60,
+180 or 360, default 180; accounts in Recently Deleted are never due). Replacing a key means adding the new one and
+deleting the old account, so no other date is kept. Imports from other apps take the import time; Safay exports and
+backups keep `createdAt`.
+
+The "Overdue" category is worked out in `Session::projection` from the accounts and this device's settings
+(`Projection::key_due`, `reminder::CATEGORY_ID`): it is never in the vault, so it is not synced or exported, cannot be
+renamed, moved or given members, and shows only while an account is due. The main window checks when the vault opens
+and daily while it stays open (`Session::key_reminder`): one system notification counts the due accounts without
+naming them, the first time and then every seven days, or sooner when another account falls due. When it was last
+shown is a per-device preference the session alone writes. Pressing it selects the category, after unlocking if
+needed. The notification permission is asked when the first reminder is due.
+
 ## Networking
 
 Requests are built by the core and executed by `src/platform/http.rs` (`ureq` + rustls with the platform verifier),

@@ -670,5 +670,15 @@
   "Comparing with the backup": "正在與備份比對",
   "Safay reads the backup and lists what differs. Nothing changes until you choose.": "Safay 會讀取備份並列出不同之處。在你做出選擇之前，不會有任何變更。",
   "Show all, not only “{}”": "顯示全部，不只「{}」",
-  "Initial “{}”": "首字母「{}」"
+  "Initial “{}”": "首字母「{}」",
+  "Overdue": "待換密鑰",
+  "Change your 2FA keys": "建議更換兩步驟驗證密鑰",
+  "Key Reminders": "密鑰提醒",
+  "Remind After": "提醒時間",
+  "Notifies you when accounts are old enough that you should change their keys on the websites": "帳號加入時間較久時提醒你到網站更換新密鑰",
+  "Due accounts gather in a category until you replace them": "到期的帳號會放進一個分類，替換後自動移出",
+  "days.one": "{} 天",
+  "days.other": "{} 天",
+  "key-reminder.one": "有 {} 個帳號已加入超過 {} 天，建議到對應網站更換新密鑰。",
+  "key-reminder.other": "有 {} 個帳號已加入超過 {} 天，建議到對應網站更換新密鑰。"
 }

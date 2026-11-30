@@ -52,6 +52,7 @@ pub enum Icon {
     LockOpenFill,
     CameraViewfinder,
     Refresh,
+    Clock,
     ClearFill,
     CloudOff,
     Download,
@@ -160,6 +161,7 @@ fn shape(name: Icon) -> &'static str {
         }
         // The arc runs clockwise into the arrowhead's corner, along its tangent.
         Icon::Refresh => "<path d='M19 12a7 7 0 1 1-2.05-4.95L19 9'/><path d='M19 5v4h-4'/>",
+        Icon::Clock => "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3.2 2'/>",
         Icon::FolderFill => {
             "<path fill='currentColor' d='M3.5 7V6a1.5 1.5 0 0 1 1.5-1.5h4.4l2 2.5h7.6A1.5 1.5 0 0 1 20.5 8.5v9.5a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18Z'/>"
         }
@@ -258,6 +260,7 @@ fn sf_name(name: Icon) -> Option<&'static str> {
         Icon::Camera => "camera.viewfinder",
         Icon::CameraViewfinder => "camera.viewfinder",
         Icon::Refresh => "arrow.clockwise",
+        Icon::Clock => "clock",
         Icon::Screen => "rectangle.dashed",
         Icon::LockShield => "lock.shield",
         Icon::CheckCircle => "checkmark.circle",

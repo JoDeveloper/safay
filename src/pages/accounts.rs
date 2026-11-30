@@ -127,6 +127,7 @@ pub fn sidebar(s: Store) -> impl IntoElement {
                             }),
                         )
                         .child(categories(s, r))
+                        .child(when(move || s.projection.with(|p| p.key_due > 0), move || overdue_row(s)))
                         .child(when(move || s.editing.with(|e| e.as_ref().is_some_and(|e| e.id.is_none())), move || category_editor(s)))
                         // Shown while it holds something, after the categories, as in Notes.
                         .child(when(
@@ -192,6 +193,22 @@ pub fn sidebar(s: Store) -> impl IntoElement {
 }
 pub(crate) fn new_category(s: Store, account: Option<Uuid>) {
     s.editing.set(Some(CategoryEdit { account, select: true, ..Default::default() }));
+}
+/// The key reminder's category, after the user's: due accounts on this device. It cannot be renamed, moved or deleted.
+fn overdue_row(s: Store) -> impl IntoElement {
+    let id = safay_app::core::reminder::CATEGORY_ID;
+    sidebar_row(
+        s,
+        Icon::Clock,
+        move || s.label("Overdue"),
+        move || Some(s.projection.with(|p| p.key_due)),
+        move || s.category.get() == Some(id),
+    )
+    .on_press(move || {
+        s.trash.set(false);
+        s.category.set(Some(id));
+        s.refresh();
+    })
 }
 /// The category rows, their own block as the drag container: dropping inside it saves the order; on the header, "All"
 /// or outside the sidebar the order comes back.
@@ -588,8 +605,8 @@ pub fn account_menu(s: Store, row: &Row, at: Point<Points>) {
         MenuItem::new(s.label("Copy code").to_string()).on_select(move || s.copy(id)),
         MenuItem::submenu(s.label("Add to").to_string(), add_to),
     ];
-    if let Some(current) = s.category.get() {
-        let name = cats.iter().find(|c| c.id == current).map(|c| c.name.clone()).unwrap_or_default();
+    // Only the user's categories: the key reminder's has no members to take out.
+    if let Some((current, name)) = s.category.get().and_then(|c| cats.iter().find(|x| x.id == c).map(|x| (c, x.name.clone()))) {
         items.push(MenuItem::new(s.fmt("Remove from “{}”", &[&name]).to_string()).on_select(move || s.membership(current, id, false)));
     }
     items.extend([

@@ -208,6 +208,7 @@ pub fn of(s: Store, nav: super::Nav) -> impl IntoElement {
     let is = move |d: Dialog| nav.dialog.get() == Some(d);
     view()
         .child(when(move || is(Dialog::AutoLock), move || auto_lock(s, nav)))
+        .child(when(move || is(Dialog::KeyReminder), move || key_reminder(s, nav)))
         .child(when(move || is(Dialog::Language), move || language(s, nav)))
         .child(when(move || is(Dialog::BackupPassword), move || backup_password(s, nav)))
 }
@@ -264,6 +265,17 @@ fn auto_lock(s: Store, nav: super::Nav) -> impl IntoElement {
         super::settings::AUTO_LOCK_MINUTES.iter().map(|m| (*m, s.count("minutes", *m as usize))).collect(),
         move || s.preferences.get().auto_lock_minutes,
         move |m| s.update_preferences(move |p| p.auto_lock_minutes = m),
+    )
+}
+fn key_reminder(s: Store, nav: super::Nav) -> impl IntoElement {
+    options(
+        s,
+        nav,
+        "Remind After",
+        Some("Due accounts gather in a category until you replace them"),
+        safay_app::core::reminder::DAYS.iter().map(|d| (*d, s.count("days", *d as usize))).collect(),
+        move || s.preferences.get().key_reminder_days,
+        move |d| s.update_preferences(move |p| p.key_reminder_days = d),
     )
 }
 fn language(s: Store, nav: super::Nav) -> impl IntoElement {

@@ -20,6 +20,7 @@ pub mod merge;
 pub mod model;
 pub mod otpauth;
 pub mod password;
+pub mod reminder;
 pub mod search;
 pub mod site_icon;
 pub mod sync;
