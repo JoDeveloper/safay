@@ -482,9 +482,20 @@ fn toast(s: Store, lifted: impl Fn() -> bool + Copy + 'static) -> impl IntoEleme
     let undoable =
         move || s.undo.with(|u| u.as_ref().map(|(_, text)| text.clone())) == s.toast.with(|t| t.as_ref().map(|t| t.text.clone()));
     let undoable = move || undoable() && s.undo.with(Option::is_some);
+    let success = move || s.toast.with(|t| t.as_ref().is_some_and(|t| t.tone == crate::store::Tone::Success));
+    let message = move || ui::body(text(move || s.toast.get().map(|t| t.text).unwrap_or_default())).flex_shrink(1.0).py(px(8.0));
     when(
         move || s.toast.get().is_some(),
         move || {
+            // Pops in, and again for each toast shown while one is on screen (another tap on "Copy").
+            let pop = motion().entering(MotionPreset::ZoomIn);
+            let seen = stored(s.toasts.get_untracked());
+            effect(move || {
+                let shown = s.toasts.get();
+                if seen.replace(shown) != shown {
+                    let _ = pop.play(MotionPreset::ZoomIn);
+                }
+            });
             view()
                 .absolute()
                 .left(px(0.0))
@@ -497,6 +508,7 @@ fn toast(s: Store, lifted: impl Fn() -> bool + Copy + 'static) -> impl IntoEleme
                 .pointer_events(nsh_core::PointerEvents::BoxNone)
                 .child(
                     view()
+                        .bind_motion(&pop)
                         .min_h(px(ui::TOUCH))
                         .max_w(px(480.0))
                         .pl(px(16.0))
@@ -504,7 +516,7 @@ fn toast(s: Store, lifted: impl Fn() -> bool + Copy + 'static) -> impl IntoEleme
                         .py(px(4.0))
                         .flex_row()
                         .items_center()
-                        .gap(px(8.0))
+                        .gap(px(6.0))
                         .rounded(px(if ui::IOS { 22.0 } else { 8.0 }))
                         // iOS: Liquid Glass tinted with the alerts' surface, frosted enough to read over the codes under it.
                         .bg(move || if ui::IOS && cfg!(target_os = "ios") { tok("glass").opacity(0.0) } else { tok("glass") })
@@ -516,12 +528,13 @@ fn toast(s: Store, lifted: impl Fn() -> bool + Copy + 'static) -> impl IntoEleme
                         .glass_tint_color(move || (ui::IOS && cfg!(target_os = "ios")).then(|| tok("popover").opacity(0.9)))
                         .shadow_lg()
                         .pointer_events(move || if undoable() { nsh_core::PointerEvents::Auto } else { nsh_core::PointerEvents::None })
-                        .child(
-                            ui::body(text(move || s.toast.get().map(|t| t.text).unwrap_or_default()))
-                                .flex_shrink(1.0)
-                                .py(px(8.0))
-                                .text_color(move || tok("glass-foreground")),
-                        )
+                        // Done (a copy, an account added): a check and the text in green, semibold, as the computer's
+                        // "Copied".
+                        .child(when(success, move || {
+                            crate::icons::icon(crate::icons::Icon::Check).size(px(15.0)).text_color(move || tok("success"))
+                        }))
+                        .child(when(success, move || message().font_weight(FontWeight::SEMIBOLD).text_color(move || tok("success"))))
+                        .child(when(move || !success(), move || message().text_color(move || tok("glass-foreground"))))
                         // A deleted account: "Undo" puts it back (Material's snackbar action; iOS's toast the same).
                         .child(when(undoable, move || {
                             ui::text_button(move || s.label("Undo"), false)

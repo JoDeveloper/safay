@@ -263,6 +263,9 @@ pub struct Store {
     pub inline_errors: Signal<u32>,
     pub status: Signal<Option<Status>>,
     pub toast: Signal<Option<Status>>,
+    /// Counts the toasts shown: the same text shown again (another "Copied") is a new toast, which pops in again and
+    /// stays its full time.
+    pub toasts: Signal<u64>,
     /// The account the toast on screen says was moved to Recently Deleted, and that toast's text: the phone's toast
     /// offers to put it back while that text shows.
     pub undo: Signal<Option<(Uuid, SharedString)>>,
@@ -418,6 +421,7 @@ impl Store {
             inline_errors: signal(0),
             status: signal(None),
             toast: signal(None),
+            toasts: signal(0),
             undo: signal(None),
             resolution: signal(0),
             done: signal(None),
@@ -580,11 +584,13 @@ impl Store {
         self.toast_for(tone, text, 2600);
     }
     fn toast_for(self, tone: Tone, text: SharedString, ms: u64) {
-        let status = Status { tone, text };
-        self.toast.set(Some(status.clone()));
+        self.toast.set(Some(Status { tone, text }));
+        self.toasts.update(|n| *n += 1);
+        let shown = self.toasts.get_untracked();
         self.owner.get().run(|| {
             set_timeout(Duration::from_millis(ms), move || {
-                if self.toast.get().as_ref() == Some(&status) {
+                // A later toast (the same text too) has its own time.
+                if self.toasts.get_untracked() == shown {
                     self.toast.set(None);
                 }
             })

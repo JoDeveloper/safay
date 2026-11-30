@@ -13,10 +13,12 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 - **Touch ID**: on your Mac, touch the sensor to unlock from the lock screen or the menu bar panel, with no system prompt.
 - **Recently added**: a dot marks accounts you added in the last 12 hours, on your phone and tablet as well as your computer.
+- **Messages**: on your phone, "Copied" and other confirmations show a green check, as on your computer.
 
 ### Fixed
 
 - Exporting on iPhone and iPad opens the share sheet, where you can save the file to Files or send it to an app.
+- On iPhone, "Copied" pops up again each time you copy, and stays for its full time.
 
 ## [1.6.0] - 2026-11-28
 
