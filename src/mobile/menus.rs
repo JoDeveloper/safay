@@ -186,9 +186,7 @@ pub fn add_to(s: Store, nav: Nav) -> impl IntoElement {
     // iOS: the title and "Done" are the sheet's navigation bar, UIKit's.
     let bar = ui::SheetBar {
         title: Box::new(move || s.label("Add to")),
-        items: Box::new(move || {
-            vec![nsh_core::element::header::HeaderItem::new(s.label("Done").to_string()).key("done").on_press(close)]
-        }),
+        items: Box::new(move || vec![nsh_core::element::header::HeaderItem::new(s.label("Done").to_string()).key("done").on_press(close)]),
     };
     ui::sheet_with_bar(
         move || nav.add_to.get().is_some(),
