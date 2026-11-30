@@ -5,20 +5,23 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-11-30
+
+Get reminders to change old keys, and unlock your Mac with Touch ID on the lock screen.
+
 ### Added
 
-- **Key reminders**: accounts added 180 days ago or more gather under "Overdue" and you get a reminder to change their keys.
+- **Key reminders**: accounts added 180 days ago or more gather under "Overdue", reminding you to change their keys.
 
 ### Changed
 
-- **Touch ID**: on your Mac, touch the sensor to unlock from the lock screen or the menu bar panel, with no system prompt.
-- **Recently added**: a dot marks accounts you added in the last 12 hours, on your phone and tablet as well as your computer.
-- **Messages**: on your phone, confirmations show a green check, as on your computer, in the same light capsule on Android and iPhone.
+- **Touch ID**: on your Mac, touch the sensor to unlock from the lock screen or the menu bar panel.
+- **Recently added**: a dot marks accounts added in the last 12 hours, on phones and tablets too.
+- **Messages**: on your phone, confirmations show a green check, and "Copied" pops up on every copy.
 
 ### Fixed
 
-- Exporting on iPhone and iPad opens the share sheet, where you can save the file to Files or send it to an app.
-- On iPhone, "Copied" pops up again each time you copy, and stays for its full time.
+- Exporting on iPhone and iPad opens the share sheet, so you can save to Files or send to an app.
 
 ## [1.6.0] - 2026-11-28
 

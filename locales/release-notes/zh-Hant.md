@@ -3,6 +3,24 @@
 Each version's section translates the one in CHANGELOG.md, item for item. The update window shows it to people who use
 Safay in Traditional Chinese.
 
+## [1.7.0] - 2026-11-30
+
+帳號用久了會提醒你更換密鑰；在 Mac 鎖定畫面上可以直接用 Touch ID 解鎖。
+
+### 新增
+
+- **密鑰提醒**：加入滿 180 天的帳號會歸入「待換密鑰」，並提醒你更換密鑰。
+
+### 變更
+
+- **Touch ID**：在 Mac 上，輕觸感應器即可從鎖定畫面或選單列面板解鎖。
+- **最近加入**：最近 12 小時內加入的帳號帶一個圓點，手機和平板上也有。
+- **提示**：在手機上，確認提示帶綠色勾號，每次拷貝都會彈出「已複製」。
+
+### 修正
+
+- 在 iPhone 和 iPad 上匯出會開啟分享表單，可以存到「檔案」或傳送到其他 App。
+
 ## [1.6.0] - 2026-11-28
 
 可以備份到 Synology NAS 了；平板和摺疊手機上有側邊欄和卡片。
