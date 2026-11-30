@@ -226,7 +226,7 @@ development build (`SAFAY_MOBILE=1`, or `<width>x<height>`).
 
 | Capability | Where | Platforms |
 |---|---|---|
-| Biometric unlock (key wrapping: the Secure Enclave and Touch ID or Face ID on macOS and iOS, `biometric_apple.rs`; a Keystore key that needs a strong biometric on Android, `android/java`'s `Biometric`) | `platform::biometric` | macOS, iOS, Android |
+| Biometric unlock (key wrapping: the Secure Enclave and Touch ID or Face ID on macOS and iOS, `biometric_apple.rs`; a Keystore key that needs a strong biometric on Android, `android/java`'s `Biometric`). On macOS the lock screen takes the finger in place: `biometric::in_place` is the native component `safay.touch-id`, an `LAAuthenticationView` whose context the unlock evaluates, mounted only while its window shows and has the focus | `platform::biometric` | macOS, iOS, Android |
 | Credential storage | `platform::credentials` (`keyring`: the Keychain on macOS and iOS, the Secret Service on Linux; on Android, files sealed with a hardware-backed key) | all |
 | Secret clipboard (concealed, expiring) | `platform::clipboard` (iOS: `platform::ios::copy_sensitive`, local only and expiring) | all |
 | Lock when the device locks; a cover over the open vault in the background (iOS) | `platform::ios` (UIKit notifications; a blurred window over the others) | iOS |

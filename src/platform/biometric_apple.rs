@@ -150,14 +150,27 @@ pub fn seal(vault_key: &[u8]) -> Result<Vec<u8>, Failure> {
 
 /// Asks for the biometric, then unwraps the vault key with the same authentication (one prompt). Blocks: run off the UI thread.
 pub fn open(file: &[u8], reason: &str, cancel_title: &str) -> Result<Zeroizing<Vec<u8>>, Failure> {
-    let parsed: serde_json::Value = serde_json::from_slice(file).map_err(|_| Failure::Stale)?;
-    let b64 = base64::engine::general_purpose::STANDARD;
-    let field = |name: &str| parsed.get(name).and_then(|v| v.as_str()).and_then(|v| b64.decode(v).ok()).ok_or(Failure::Stale);
-    let (handle, ciphertext) = (field("handle")?, field("ciphertext")?);
     let ctx = context().ok_or(Failure::Unavailable)?;
     unsafe {
         let _: () = msg_send![&*ctx, setLocalizedCancelTitle: &*ns(cancel_title)];
     }
+    unwrap_with(ctx, file, reason)
+}
+
+/// [`open`] without the system's prompt: waits for a finger on Touch ID view `view` ([`in_place`]), whose context it
+/// evaluates. `Cancelled` when that view is gone, or when it goes (its window closed, the page changed) before a finger.
+#[cfg(target_os = "macos")]
+pub fn open_in_place(view: u64, file: &[u8], reason: &str) -> Result<Zeroizing<Vec<u8>>, Failure> {
+    let ctx = in_place::context_of(view).ok_or(Failure::Cancelled)?;
+    unwrap_with(ctx, file, reason)
+}
+
+/// Evaluates the biometric policy on `ctx`, then unwraps `file`'s vault key with it.
+fn unwrap_with(ctx: Retained<AnyObject>, file: &[u8], reason: &str) -> Result<Zeroizing<Vec<u8>>, Failure> {
+    let parsed: serde_json::Value = serde_json::from_slice(file).map_err(|_| Failure::Stale)?;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let field = |name: &str| parsed.get(name).and_then(|v| v.as_str()).and_then(|v| b64.decode(v).ok()).ok_or(Failure::Stale);
+    let (handle, ciphertext) = (field("handle")?, field("ciphertext")?);
     let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(), Failure>>(1);
     let reply = block2::RcBlock::new(move |ok: Bool, error: *mut NSError| {
         let result = if ok.as_bool() { Ok(()) } else { Err(Failure::of(unsafe { error.as_ref() }.map(|e| e.code()).unwrap_or(-1))) };
@@ -191,6 +204,109 @@ pub fn open(file: &[u8], reason: &str, cancel_title: &str) -> Result<Zeroizing<V
             return Err(Failure::Stale);
         }
         Ok(bytes)
+    }
+}
+
+/// The Touch ID view of LocalAuthentication's embedded interface (`LAAuthenticationView`), as the native component
+/// [`in_place::NAME`]: it shows the system's fingerprint and its feedback in the app's own layout, and an evaluation of
+/// its context waits for a finger there instead of in the system's prompt. Each view has a number, which its `ready`
+/// event carries and [`open_in_place`](super::open_in_place) takes, and its own context, known by that number while it
+/// is mounted. Unmounting it (its window hides or loses the focus, the vault unlocks) invalidates the context, which
+/// ends a waiting evaluation as cancelled and frees the sensor.
+#[cfg(target_os = "macos")]
+pub mod in_place {
+    use super::{context, retained};
+    use nsh_platform_macos::{
+        ComponentContext, Components, NativeComponent,
+        objc2::{
+            MainThreadMarker, msg_send,
+            rc::Retained,
+            runtime::{AnyClass, AnyObject},
+        },
+        objc2_app_kit::NSView,
+    };
+    use std::{
+        rc::Rc,
+        sync::{
+            Mutex,
+            atomic::{AtomicU64, Ordering},
+        },
+    };
+
+    #[link(name = "LocalAuthenticationEmbeddedUI", kind = "framework")]
+    unsafe extern "C" {}
+
+    /// The component's name (`nsh_core`'s `native(NAME)`).
+    pub const NAME: &str = "safay.touch-id";
+    /// `NSControlSizeSmall`: the view keeps itself 32 pt square (Auto Layout), which the panel's 34 pt circle holds.
+    const SMALL: usize = 1;
+    pub const SIDE: f32 = 32.0;
+
+    /// A mounted view's context. `LAContext` may be used from any thread.
+    struct Shared(Retained<AnyObject>);
+    unsafe impl Send for Shared {}
+    /// The mounted views' contexts, by number.
+    static MOUNTED: Mutex<Vec<(u64, Shared)>> = Mutex::new(Vec::new());
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+
+    /// The context of view `view`, while it is mounted.
+    pub(super) fn context_of(view: u64) -> Option<Retained<AnyObject>> {
+        MOUNTED.lock().ok()?.iter().find(|(id, _)| *id == view).map(|(_, c)| c.0.clone())
+    }
+
+    struct TouchIdView {
+        view: Retained<NSView>,
+        /// Its number and context; `None` without the embedded interface.
+        context: Option<(u64, Retained<AnyObject>)>,
+    }
+    impl NativeComponent for TouchIdView {
+        fn view(&self) -> Retained<NSView> {
+            self.view.clone()
+        }
+        fn set_prop(&mut self, _name: &str, _value: Option<&serde_json::Value>) {}
+    }
+    impl Drop for TouchIdView {
+        fn drop(&mut self) {
+            let Some((id, ctx)) = self.context.take() else { return };
+            if let Ok(mut mounted) = MOUNTED.lock() {
+                mounted.retain(|(other, _)| *other != id);
+            }
+            unsafe {
+                let _: () = msg_send![&*ctx, invalidate];
+            }
+        }
+    }
+
+    /// Makes the view and its context, made current. `None` without the embedded interface.
+    fn make() -> Option<(Retained<NSView>, Retained<AnyObject>)> {
+        let class = AnyClass::get(c"LAAuthenticationView")?;
+        let ctx = context()?;
+        unsafe {
+            let alloc: *mut AnyObject = msg_send![class, alloc];
+            let view: *mut AnyObject = msg_send![alloc, initWithContext: &*ctx, controlSize: SMALL];
+            let view = retained(view)?;
+            Some((Retained::cast_unchecked::<NSView>(view), ctx))
+        }
+    }
+
+    /// Registers the component. Every view emits `ready` with its number once it and its context are in place, so an
+    /// evaluation started then shows in it.
+    pub fn register(components: &Components) {
+        components.register(
+            NAME,
+            Rc::new(|cx: ComponentContext| -> Box<dyn NativeComponent> {
+                let Some((view, ctx)) = make() else {
+                    let mtm = MainThreadMarker::new().expect("components are made on the main thread");
+                    return Box::new(TouchIdView { view: NSView::new(mtm), context: None });
+                };
+                let id = NEXT.fetch_add(1, Ordering::Relaxed);
+                if let Ok(mut mounted) = MOUNTED.lock() {
+                    mounted.push((id, Shared(ctx.clone())));
+                }
+                cx.emit("ready", serde_json::Value::from(id));
+                Box::new(TouchIdView { view, context: Some((id, ctx)) })
+            }),
+        );
     }
 }
 

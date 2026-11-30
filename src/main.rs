@@ -92,6 +92,9 @@ fn main() -> impl std::process::Termination {
         std::process::exit(1)
     }
     native::set_ui_sets(vec![nsh_base::registry(), safay::__nsh_native_module()]);
+    // The menu bar panel's Touch ID view, which takes a finger in place of the system's prompt.
+    #[cfg(target_os = "macos")]
+    native::set_components(safay::platform::biometric::in_place::register);
     // Each desktop's palette (its grays and badge colors); the accent is the same in all three.
     #[cfg(target_os = "macos")]
     let theme = include_str!("../theme.json");

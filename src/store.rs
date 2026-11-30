@@ -1203,6 +1203,7 @@ impl Store {
             let (waiting, waiting_issuer) = (text.clone(), issuer.clone());
             self.with_touch_id(
                 "unlock Safay to import the captured QR code",
+                None,
                 move |key| self.import_captured(text, issuer, Some(key)),
                 move |cancelled| {
                     // Cancelling is the user's own answer: the code is dropped without a word, as Esc in the
@@ -3205,7 +3206,14 @@ impl Store {
     /// Asks for Touch ID; `then` gets the released key. Otherwise `otherwise(cancelled)` runs, after any message:
     /// `cancelled` when the user, the app or the system cancelled the prompt (nothing is shown then), not for
     /// "Use Password…", a failure, a lockout or a stale key (which is deleted).
-    fn with_touch_id(self, reason: &'static str, then: impl FnOnce(Zeroizing<Vec<u8>>) + 'static, otherwise: impl FnOnce(bool) + 'static) {
+    /// `in_place`: the finger goes on that Touch ID view (macOS: `biometric::in_place`), with no system prompt.
+    fn with_touch_id(
+        self,
+        reason: &'static str,
+        in_place: Option<u64>,
+        then: impl FnOnce(Zeroizing<Vec<u8>>) + 'static,
+        otherwise: impl FnOnce(bool) + 'static,
+    ) {
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
         {
             let controller = self.controller.get();
@@ -3225,6 +3233,10 @@ impl Store {
                 let result = blocking(move || {
                     let file = c.run(epoch, |s| s.biometric()).ok().flatten();
                     let file = file.ok_or(platform::biometric::Failure::Stale)?;
+                    #[cfg(target_os = "macos")]
+                    if let Some(view) = in_place {
+                        return platform::biometric::open_in_place(view, &file, &reason);
+                    }
                     platform::biometric::open(&file, &reason, &cancel)
                 })
                 .await;
@@ -3263,7 +3275,7 @@ impl Store {
         }
         #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
         {
-            let _ = (reason, then);
+            let _ = (reason, in_place, then);
             otherwise(false);
         }
     }
@@ -3271,6 +3283,7 @@ impl Store {
         self.status.set(None);
         self.with_touch_id(
             "unlock Safay",
+            None,
             move |key| {
                 self.dispatch(true, move |s| {
                     s.unlock_with_key(&key)?;
@@ -3278,6 +3291,26 @@ impl Store {
                 })
             },
             |_| {},
+        );
+    }
+    /// The lock screen's unlock on macOS: waits for a finger on its Touch ID view `view`, without the system's prompt.
+    /// `ended` runs once the wait is over (unlocked, failed, or cancelled as the view went).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn unlock_touch_id_in_place(self, view: u64, ended: impl Fn() + 'static) {
+        let ended = std::rc::Rc::new(ended);
+        let unlocked = ended.clone();
+        self.with_touch_id(
+            "unlock Safay",
+            Some(view),
+            move |key| {
+                unlocked();
+                self.status.set(None);
+                self.dispatch(true, move |s| {
+                    s.unlock_with_key(&key)?;
+                    Ok(Payload::Silent)
+                })
+            },
+            move |_| ended(),
         );
     }
     /// The verify dialog's Touch ID path: the released key must match this session's before the action runs.
@@ -3289,6 +3322,7 @@ impl Store {
         };
         self.with_touch_id(
             reason,
+            None,
             // The dialog stays hidden while the proved action runs: it shows only if the action fails (`fail`).
             move |key| self.authorize_with(Some(key)),
             move |cancelled| {

@@ -362,8 +362,8 @@ fn footer(s: Store, capture_after_unlock: Signal<bool>) -> impl IntoElement {
             .px(px(8.0))
             .py(px(7.0))
             .child(if crate::platform::supports::SCREEN_CAPTURE {
-                // "Add account via screenshot". While locked, the panel's own unlock comes first (Touch ID at once when
-                // it is set up, else the password field), and the capture starts once it is unlocked.
+                // "Add account via screenshot". While locked, the panel's own unlock comes first (its Touch ID view
+                // waits for a finger on macOS, else the password field), and the capture starts once it is unlocked.
                 footer_button(move || s.label("Add account via screenshot"))
                     .on_press(move || {
                         #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -376,9 +376,6 @@ fn footer(s: Store, capture_after_unlock: Signal<bool>) -> impl IntoElement {
                                     tone: crate::store::Tone::Info,
                                     text: s.label("Unlock Safay first"),
                                 }));
-                                if s.touch_id_ready() && !s.busy.get() {
-                                    s.unlock_touch_id();
-                                }
                             }
                         }
                         let _ = capture_after_unlock;

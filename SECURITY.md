@@ -68,6 +68,13 @@ key itself: unlocking still has to open the vault with it, and re-verification r
 session key byte for byte. Changing the master password or restoring from a backup deletes the wrapped key; it is
 wrapped again at the next unlock. An invalid wrapped key is deleted and never counts as a failed attempt.
 
+The lock screen (the main window's and the menu bar panel's) asks for Touch ID in place, through LocalAuthentication's
+embedded view (`LAAuthenticationView`), not the system prompt. The view, with its own `LAContext`, exists only while its
+window is on screen and has the focus; that context both checks the fingerprint and unwraps the key. Hiding, minimizing
+or leaving the window, or unlocking, removes the view and invalidates the context, which cancels the wait and frees the
+sensor. Other verifications (showing a secret, copying from a launcher) still use the system prompt, which names what
+asks.
+
 ## Clipboard
 
 Copied codes are marked as concealed and transient so clipboard managers that honour the convention do not record them

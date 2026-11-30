@@ -42,8 +42,9 @@ through `chrome::look()`, which affects appearance only — never capabilities. 
   from its "Recover" button or menu, or is deleted now from its menu; "Delete All" empties it. Both ask first.
 - **Sheets**: Add Account 620 pt (scan, key, links), Details 540, QR code 420, Import/Export 660, Change Password 460,
   Backup & Sync 640. A 56 pt header, 22 × 18 pt content padding, a footer with the actions and the only error line.
-- **Lock screen**: the app icon, a 220 pt capsule password field, Return to unlock; with Touch ID, a fingerprint button
-  and an automatic prompt on first launch.
+- **Lock screen**: the app icon, a 220 pt capsule password field, Return to unlock; with Touch ID, a fingerprint badge.
+  On macOS it waits for a finger in place, with no system prompt, while the window is on screen and has the focus; the
+  fingerprint breathes (1.0–1.3×) while it waits, and a click starts another wait after one failed.
 - **First launch**: an introduction beside two choices, Start Fresh and Restore a Backup; restoring lists every backup
   location and Safay export files.
 - **Menu bar panel**: 310 pt wide; search, 44 pt rows, arrow keys and Return to copy, select-on-screen in the footer,

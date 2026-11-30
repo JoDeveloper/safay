@@ -79,9 +79,16 @@ pub fn unlock_form(s: Store, panel: bool) -> impl IntoElement {
 }
 
 static PROMPTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-/// The pink fingerprint at the icon's corner. The main window prompts once on its own, on the first lock screen after
+/// The pink fingerprint at the icon's corner. On macOS it waits for a finger itself (`touch_id_in_place`). Elsewhere it
+/// asks with the system's prompt when pressed, and the main window asks once on its own, on the first lock screen after
 /// launch only (never after a manual, automatic or sleep lock).
 fn touch_id_button(s: Store, panel: bool) -> impl IntoElement {
+    let size = if panel { 34.0 } else { 56.0 };
+    let offset = if panel { -8.0 } else { -12.0 };
+    #[cfg(target_os = "macos")]
+    if crate::hosted() {
+        return view().absolute().right(px(offset)).bottom(px(offset)).child(touch_id_in_place(s, size)).into_element();
+    }
     if !panel && s.surface == crate::store::Surface::Main {
         effect(move || {
             if s.touch_id_ready() && !PROMPTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -89,28 +96,112 @@ fn touch_id_button(s: Store, panel: bool) -> impl IntoElement {
             }
         });
     }
-    let size = if panel { 34.0 } else { 56.0 };
-    let offset = if panel { -8.0 } else { -12.0 };
-    view().absolute().right(px(offset)).bottom(px(offset)).child(
-        button()
-            .accessibility_label(move || Some(s.label("Unlock with Touch ID")))
-            .disabled(move || s.busy.get())
-            .size(px(size))
-            .rounded_full()
-            .items_center()
-            .justify_center()
-            .bg(move || tok("glass"))
-            .border_1()
-            .border_color(move || tok("separator").opacity(0.5))
-            .shadow([soft_shadow(4.0, 8.0, 0.10)])
-            .text_color(move || tok("touchid"))
-            .hover(|st| st.scale(1.08))
-            .active(|st| st.scale(0.96))
-            .focus(|st| st.border_color(move || theme().ring))
-            .on_press(move || s.unlock_touch_id())
-            // Fills the circle as the system's Touch ID prompt does.
-            .child(crate::icons::touch_id_glyph(size * 0.7)),
-    )
+    view()
+        .absolute()
+        .right(px(offset))
+        .bottom(px(offset))
+        .child(
+            button()
+                .accessibility_label(move || Some(s.label("Unlock with Touch ID")))
+                .disabled(move || s.busy.get())
+                .size(px(size))
+                .rounded_full()
+                .items_center()
+                .justify_center()
+                .bg(move || tok("glass"))
+                .border_1()
+                .border_color(move || tok("separator").opacity(0.5))
+                .shadow([soft_shadow(4.0, 8.0, 0.10)])
+                .text_color(move || tok("touchid"))
+                .hover(|st| st.scale(1.08))
+                .active(|st| st.scale(0.96))
+                .focus(|st| st.border_color(move || theme().ring))
+                .on_press(move || s.unlock_touch_id())
+                // Fills the circle as the system's Touch ID prompt does.
+                .child(crate::icons::touch_id_glyph(size * 0.7)),
+        )
+        .into_element()
+}
+
+/// The lock screen's Touch ID on macOS (the main window's and the menu bar panel's): the system's own view
+/// (`biometric::in_place`) takes a finger with no prompt. It sits under the circle the lock screen always has (its own
+/// pale glyph is not Safay's look), and only while its window shows and has the focus: then it waits for a finger at
+/// once, and again on a click after a wait that failed. Hiding, minimizing or leaving the window, or unlocking,
+/// unmounts the view, which ends the wait and frees the sensor; coming back to the window mounts a new one.
+#[cfg(target_os = "macos")]
+fn touch_id_in_place(s: Store, size: f32) -> impl IntoElement {
+    use crate::platform::biometric::in_place;
+    let window = nsh_core::element::desktop::current_window();
+    let active = computed(move || window.state().is_some_and(|w| w.visible && w.focused));
+    // The mounted view's number (its `ready` event), and whether a wait on it is on.
+    let mounted = signal(None::<u64>);
+    let waiting = signal(false);
+    let start = move |view: u64| {
+        if !waiting.get_untracked() {
+            waiting.set(true);
+            s.unlock_touch_id_in_place(view, move || waiting.set(false));
+        }
+    };
+    // While it waits, the glyph breathes: a finger is expected now.
+    let breath = motion();
+    effect(move || {
+        if waiting.get() {
+            let _ = breath.play(
+                MotionSpec::from(MotionPreset::Breathe)
+                    .values(MotionChannel::Scale, [1.0, 1.3])
+                    .values(MotionChannel::Opacity, [1.0, 0.7])
+                    .timing(|mut t| {
+                        t.duration_ms = 1100.0;
+                        t
+                    }),
+            );
+        } else {
+            breath.stop();
+            breath.reset();
+        }
+    });
+    let inset = (size - in_place::SIDE) / 2.0;
+    view()
+        .size(px(size))
+        .child(when(
+            move || active.get(),
+            move || {
+                view().absolute().top(px(inset)).left(px(inset)).child(native(in_place::NAME).size(px(in_place::SIDE)).on_native_event(
+                    move |e: &NativeEvent| {
+                        if let ("ready", Some(view)) = (&*e.name, e.data.as_u64()) {
+                            mounted.set(Some(view));
+                            start(view);
+                        }
+                    },
+                ))
+            },
+        ))
+        // Over the view: the lock screen's circle and glyph; a click starts another wait after one failed.
+        .child(
+            button()
+                .absolute()
+                .top(px(0.0))
+                .left(px(0.0))
+                .size(px(size))
+                .rounded_full()
+                .items_center()
+                .justify_center()
+                .bg(move || tok("glass"))
+                .border_1()
+                .border_color(move || tok("separator").opacity(0.5))
+                .shadow([soft_shadow(4.0, 8.0, 0.10)])
+                .text_color(move || tok("touchid"))
+                .hover(|st| st.scale(1.08))
+                .active(|st| st.scale(0.96))
+                .accessibility_label(move || Some(s.label("Unlock with Touch ID")))
+                .on_press(move || {
+                    if let Some(view) = mounted.get_untracked().filter(|_| active.get_untracked() && !waiting.get_untracked()) {
+                        s.status.set(None);
+                        start(view);
+                    }
+                })
+                .child(view().bind_motion(&breath).child(crate::icons::touch_id_glyph(size * 0.7))),
+        )
 }
 /// safayCapsuleInputChrome: centered text with the reveal button balanced by left padding.
 ///
