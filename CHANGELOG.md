@@ -14,6 +14,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 - **Touch ID**: on your Mac, touch the sensor to unlock from the lock screen or the menu bar panel, with no system prompt.
 - **Recently added**: a dot marks accounts you added in the last 12 hours, on your phone and tablet as well as your computer.
 
+### Fixed
+
+- Exporting on iPhone and iPad opens the share sheet, where you can save the file to Files or send it to an app.
+
 ## [1.6.0] - 2026-11-28
 
 Back up to your Synology NAS, and get a sidebar and cards on tablets and foldables.

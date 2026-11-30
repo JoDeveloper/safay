@@ -1,5 +1,5 @@
 use base64::Engine;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use nsh_core::{file_dialog::SaveDialog, prelude::pick_save_path};
 use nsh_core::{
     file_dialog::{FileFilter, OpenDialog},
@@ -28,7 +28,7 @@ async fn open_paths(dialog: OpenDialog) -> Result<Option<Vec<PathBuf>>, Error> {
     }
     pick_paths(dialog).await.map_err(|_| Error::Storage)
 }
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 async fn save_path(dialog: SaveDialog) -> Result<Option<PathBuf>, Error> {
     #[cfg(target_os = "macos")]
     if crate::hosted() {
@@ -90,15 +90,19 @@ pub fn export_file_name(now: std::time::SystemTime) -> String {
 fn export_file_name_of((y, m, d, hour, minute): (i64, i64, i64, i64, i64)) -> String {
     format!("Safay-export-{y:04}{m:02}{d:02}-{hour:02}{minute:02}.json")
 }
-/// Android has no save dialog in NSH: the file goes to the share sheet, where the user picks Files, a drive or an app.
-/// It waits in `exports/` of Safay's directory, which the system's backup leaves out, until the next export.
-#[cfg(target_os = "android")]
+/// Phones have no save dialog in NSH: the file goes to the share sheet, where the user picks Files ("Save to Files" on
+/// iOS), a drive or an app. It waits in `exports/` until the next export: in Safay's directory on Android, in the app's
+/// temporary directory on iOS; the system's backup leaves both out.
+#[cfg(any(target_os = "android", target_os = "ios"))]
 pub async fn save_export(data: Vec<u8>, _title: String) -> Result<bool, Error> {
     use nsh_core::{
         prelude::*,
         share::{ShareAction, ShareRequest},
     };
+    #[cfg(target_os = "android")]
     let directory = super::android::private_directory().ok_or(Error::Storage)?.join("exports");
+    #[cfg(target_os = "ios")]
+    let directory = std::env::temp_dir().join("exports");
     let path = directory.join(export_file_name(std::time::SystemTime::now()));
     let written = path.clone();
     blocking(move || {
@@ -113,7 +117,7 @@ pub async fn save_export(data: Vec<u8>, _title: String) -> Result<bool, Error> {
         Err(_) => Err(Error::Storage),
     }
 }
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub async fn save_export(data: Vec<u8>, title: String) -> Result<bool, Error> {
     let name = export_file_name(std::time::SystemTime::now());
     let dialog = SaveDialog::new().title(title).file_name(name).filter(FileFilter::new("JSON", ["json"]));
