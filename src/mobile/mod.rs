@@ -517,9 +517,14 @@ fn toast(s: Store, lifted: impl Fn() -> bool + Copy + 'static) -> impl IntoEleme
                         .flex_row()
                         .items_center()
                         .gap(px(6.0))
-                        .rounded(px(if ui::IOS { 22.0 } else { 8.0 }))
-                        // iOS: Liquid Glass tinted with the alerts' surface, frosted enough to read over the codes under it.
-                        .bg(move || if ui::IOS && cfg!(target_os = "ios") { tok("glass").opacity(0.0) } else { tok("glass") })
+                        // A capsule on the surface of menus and alerts. iOS: Liquid Glass tinted with that surface,
+                        // frosted enough to read over the codes under it.
+                        .rounded(px(22.0))
+                        .bg(move || match (ui::IOS, cfg!(target_os = "ios")) {
+                            (true, true) => tok("glass").opacity(0.0),
+                            (true, false) => tok("glass"),
+                            _ => tok("popover"),
+                        })
                         .glass_effect(if ui::IOS && cfg!(target_os = "ios") {
                             nsh_core::GlassEffect::Regular
                         } else {
@@ -534,12 +539,15 @@ fn toast(s: Store, lifted: impl Fn() -> bool + Copy + 'static) -> impl IntoEleme
                             crate::icons::icon(crate::icons::Icon::Check).size(px(15.0)).text_color(move || tok("success"))
                         }))
                         .child(when(success, move || message().font_weight(FontWeight::SEMIBOLD).text_color(move || tok("success"))))
-                        .child(when(move || !success(), move || message().text_color(move || tok("glass-foreground"))))
-                        // A deleted account: "Undo" puts it back (Material's snackbar action; iOS's toast the same).
+                        .child(when(
+                            move || !success(),
+                            move || message().text_color(move || tok(if ui::IOS { "glass-foreground" } else { "popover-foreground" })),
+                        ))
+                        // A deleted account: "Undo" puts it back.
                         .child(when(undoable, move || {
                             ui::text_button(move || s.label("Undo"), false)
                                 .test_id("undo")
-                                .text_color(move || tok("toast-action"))
+                                .text_color(move || tok(if ui::IOS { "toast-action" } else { "primary" }))
                                 .on_press(move || {
                                     if let Some((id, _)) = s.undo.get() {
                                         s.undo.set(None);

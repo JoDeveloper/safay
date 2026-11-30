@@ -13,7 +13,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 - **Touch ID**: on your Mac, touch the sensor to unlock from the lock screen or the menu bar panel, with no system prompt.
 - **Recently added**: a dot marks accounts you added in the last 12 hours, on your phone and tablet as well as your computer.
-- **Messages**: on your phone, "Copied" and other confirmations show a green check, as on your computer.
+- **Messages**: on your phone, confirmations show a green check, as on your computer, in the same light capsule on Android and iPhone.
 
 ### Fixed
 

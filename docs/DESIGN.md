@@ -76,8 +76,9 @@ through `chrome::look()`, which affects appearance only — never capabilities. 
   creating a vault, changing the password, restoring with a new password and exporting.
 - **Feedback**: copying shows "Copied" in place; imports and additions show a toast in the window's bottom right
   corner, as wide as its text; launcher copies show a desktop notice naming the account, never the code. Phones show a
-  toast at the bottom (iOS also for a copy); a success has a green check and semibold green text, as "Copied" on the
-  computer, and each toast pops in again and stays its full time, even with the same text.
+  toast at the bottom (iOS also for a copy), a capsule on the menus' surface (Liquid Glass on iOS); a success has a
+  green check and semibold green text, as "Copied" on the computer, and each toast pops in again and stays its full
+  time, even with the same text.
 - **Focus**: `components::focus_ring` draws a 1 pt ring inside the element; focus never adds a border, which would take
   layout space.
 - **Motion**: transitions are 160–240 ms ease-out (the welcome cards use a slight overshoot); every animation is
