@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ## [Unreleased]
 
+### Changed
+
+- **Recently added**: a dot marks accounts you added in the last 12 hours, on your phone and tablet as well as your computer.
+
 ## [1.6.0] - 2026-11-28
 
 Back up to your Synology NAS, and get a sidebar and cards on tablets and foldables.

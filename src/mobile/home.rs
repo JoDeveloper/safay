@@ -58,12 +58,7 @@ pub fn page(s: Store, nav: Nav) -> impl IntoElement {
                     .flex_row()
                     .child(sidebar(s, nav))
                     .child(
-                        view()
-                            .flex_1()
-                            .bg(ui::pane)
-                            .pt_safe_area_plus(px(HEADER_INSET))
-                            .child(header(s, nav, true))
-                            .child(content(true)),
+                        view().flex_1().bg(ui::pane).pt_safe_area_plus(px(HEADER_INSET)).child(header(s, nav, true)).child(content(true)),
                     )
                     .into_element()
             })
@@ -759,7 +754,12 @@ fn card_face(el: View, row: Memo<Option<Row>>) -> View {
                 .flex_row()
                 .items_center()
                 .gap(px(12.0))
-                .child(badge_with_icon(issuer, || false, move || row.with(|r| r.as_ref().and_then(|r| r.icon.clone())), 40.0))
+                .child(badge_with_icon(
+                    issuer,
+                    move || row.with(|r| r.as_ref().is_some_and(|r| r.recent)),
+                    move || row.with(|r| r.as_ref().and_then(|r| r.icon.clone())),
+                    40.0,
+                ))
                 .child(
                     view().flex_1().min_w(px(0.0)).child(ui::title(text(issuer)).number_of_lines(1)).child(
                         ui::dim(ui::body(text(move || row.with(|r| r.as_ref().map(|r| r.username.clone()).unwrap_or_default()))))
@@ -803,12 +803,17 @@ fn face_with(el: View, row: Memo<Option<Row>>, reordering: impl Fn() -> bool + C
             .flex_shrink(0.0)
             .text_color(move || if urgent() { tok("urgent") } else { theme().foreground })
     };
-    el.child(badge_with_icon(issuer, || false, move || row.with(|r| r.as_ref().and_then(|r| r.icon.clone())), 42.0))
-        .child(view().flex_1().min_w(px(0.0)).child(ui::title(text(issuer)).number_of_lines(1)).child(
-            ui::dim(ui::body(text(move || row.with(|r| r.as_ref().map(|r| r.username.clone()).unwrap_or_default())))).number_of_lines(1),
-        ))
-        .child(when(move || !reordering(), code))
-        .child(when(move || !reordering(), move || ring(move || row.with(|r| r.as_ref().map(|r| (r.remaining, r.period))), 26.0)))
+    el.child(badge_with_icon(
+        issuer,
+        move || row.with(|r| r.as_ref().is_some_and(|r| r.recent)),
+        move || row.with(|r| r.as_ref().and_then(|r| r.icon.clone())),
+        42.0,
+    ))
+    .child(view().flex_1().min_w(px(0.0)).child(ui::title(text(issuer)).number_of_lines(1)).child(
+        ui::dim(ui::body(text(move || row.with(|r| r.as_ref().map(|r| r.username.clone()).unwrap_or_default())))).number_of_lines(1),
+    ))
+    .child(when(move || !reordering(), code))
+    .child(when(move || !reordering(), move || ring(move || row.with(|r| r.as_ref().map(|r| (r.remaining, r.period))), 26.0)))
 }
 
 /// The dragged row following the finger: the row's look, lifted by a shadow, its corners all the inner ones'.

@@ -194,7 +194,7 @@ pub struct Row {
     pub remaining: u32,
     pub period: u32,
     pub digits: u32,
-    /// Added within the last 30 minutes (the "recently added" dot).
+    /// Added within the last 12 hours (the "recently added" dot).
     pub recent: bool,
     pub website: Option<String>,
     /// The stored site icon (PNG, checked by the core), shared so projections stay cheap to clone.
@@ -742,7 +742,7 @@ impl Session {
                 remaining: totp::seconds_remaining(a.period, now),
                 period: a.period,
                 digits: a.digits,
-                recent: now.duration_since(a.created_at).is_ok_and(|age| age < Duration::from_secs(30 * 60)),
+                recent: now.duration_since(a.created_at).is_ok_and(|age| age < Duration::from_secs(12 * 60 * 60)),
                 website: a.website.clone(),
                 icon: a.icon.as_deref().map(std::sync::Arc::from),
                 categories: cats.iter().filter(|c| c.account_ids.contains(&a.id)).map(|c| c.id).collect(),
