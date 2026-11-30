@@ -50,6 +50,8 @@ pub enum Icon {
     ArrowRight,
     LockFill,
     LockOpenFill,
+    /// The toolbar's "Lock": an open padlock, as the vault is.
+    LockOpen,
     CameraViewfinder,
     Refresh,
     Clock,
@@ -172,6 +174,7 @@ fn shape(name: Icon) -> &'static str {
         Icon::LockFill => {
             "<rect x='6.5' y='10.5' width='11' height='9' rx='2' fill='currentColor'/><path d='M9 10.5V7.5a3 3 0 0 1 6 0v3'/>"
         }
+        Icon::LockOpen => "<rect x='6.5' y='10.5' width='11' height='9' rx='2'/><path d='M9 10.5V7.5a3 3 0 0 1 5.8-1'/>",
         Icon::LockOpenFill => {
             "<rect x='6.5' y='10.5' width='11' height='9' rx='2' fill='currentColor'/><path d='M9 10.5V7.5a3 3 0 0 1 5.8-1'/>"
         }
@@ -256,6 +259,7 @@ fn sf_name(name: Icon) -> Option<&'static str> {
         Icon::ServerRack => "server.rack",
         Icon::LockFill => "lock.fill",
         Icon::LockOpenFill => "lock.open.fill",
+        Icon::LockOpen => "lock.open",
         Icon::QrScan => "qrcode.viewfinder",
         Icon::Camera => "camera.viewfinder",
         Icon::CameraViewfinder => "camera.viewfinder",

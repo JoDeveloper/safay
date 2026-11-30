@@ -387,7 +387,7 @@ fn toolbar(s: Store) -> impl IntoElement {
             .flex_shrink(1.0),
         )
         .child(spacer())
-        .child(tool_button(move || s.label("Lock"), Icon::Lock).on_press(move || s.lock()))
+        .child(tool_button(move || s.label("Lock"), Icon::LockOpen).on_press(move || s.lock()))
         // Recently Deleted is a plain list.
         .child(when(move || !s.trash.get(), move || view_picker(s)))
         .child(search_field(s))
