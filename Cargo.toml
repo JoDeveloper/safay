@@ -70,8 +70,17 @@ nsh-platform-windows = { git = "https://github.com/longbridge/nsh", branch = "ma
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 libc = "0.2"
+# Exports go to the system's share sheet (src/platform/files.rs).
+nsh-extra = { git = "https://github.com/longbridge/nsh", branch = "main", default-features = false, features = ["share"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# Web sign-ins outside macOS (src/platform/mod.rs): the browser on the desktops, a Custom Tab on Android, the system's
+# session on iOS.
+nsh-oauth2 = "=0.1.0"
 
 [target.'cfg(target_os = "ios")'.dependencies]
+# UIKit's switch and segmented control (src/mobile/ui.rs).
+nsh-system-controls = "=0.1.0"
 # The camera's preview as a native component (src/platform/camera_ios.rs).
 nsh-platform-ios = { git = "https://github.com/longbridge/nsh", branch = "main", default-features = false, features = ["svg"] }
 objc2 = "=0.6.5"
@@ -118,6 +127,12 @@ ed25519-dalek = "=2.2.0"
 nsh-engine = { git = "https://github.com/longbridge/nsh", branch = "main", default-features = false }
 nsh-testing = { git = "https://github.com/longbridge/nsh", branch = "main", default-features = false }
 tempfile = "=3.27.0"
+
+# NSH's nshm from crates.io build on the same NSH commit as the app, so all share one core.
+[patch.crates-io]
+nsh-core = { git = "https://github.com/longbridge/nsh", branch = "main" }
+nsh-platform-ios = { git = "https://github.com/longbridge/nsh", branch = "main" }
+nsh-platform-android = { git = "https://github.com/longbridge/nsh", branch = "main" }
 
 [profile.release]
 lto = "thin"

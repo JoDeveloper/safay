@@ -23,9 +23,9 @@ thread_local! {
     static LISTENING: Cell<bool> = const { Cell::new(false) };
 }
 
-/// The longest callback scheme NSH's session takes (`nsh_core::auth_session::MAX_SCHEME_LEN`).
+/// The longest callback scheme NSH's session takes (`nsh_oauth2::MAX_SCHEME_LEN`).
 pub fn needed(callback_scheme: &str) -> bool {
-    callback_scheme.len() > nsh_core::auth_session::MAX_SCHEME_LEN
+    callback_scheme.len() > nsh_oauth2::MAX_SCHEME_LEN
 }
 
 fn end(signed: Signed) {

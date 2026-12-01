@@ -95,10 +95,8 @@ fn export_file_name_of((y, m, d, hour, minute): (i64, i64, i64, i64, i64)) -> St
 /// temporary directory on iOS; the system's backup leaves both out.
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub async fn save_export(data: Vec<u8>, _title: String) -> Result<bool, Error> {
-    use nsh_core::{
-        prelude::*,
-        share::{ShareAction, ShareRequest},
-    };
+    use nsh_core::prelude::*;
+    use nsh_extra::share::{self, ShareAction, ShareRequest};
     #[cfg(target_os = "android")]
     let directory = super::android::private_directory().ok_or(Error::Storage)?.join("exports");
     #[cfg(target_os = "ios")]
@@ -112,7 +110,7 @@ pub async fn save_export(data: Vec<u8>, _title: String) -> Result<bool, Error> {
     })
     .await
     .map_err(|_| Error::Storage)??;
-    match share(ShareRequest::new().file(path)).await {
+    match share::show(ShareRequest::new().file(path)).await {
         Ok(outcome) => Ok(outcome.action == ShareAction::Shared),
         Err(_) => Err(Error::Storage),
     }

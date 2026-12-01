@@ -115,7 +115,7 @@ pub enum Signed {
     Failed,
 }
 /// Opens the provider's sign-in page; the receiver gets how it ended. macOS shows it in an
-/// `ASWebAuthenticationSession` (`web_auth`); elsewhere NSH's web sign-in session opens it in the default browser and
+/// `ASWebAuthenticationSession` (`web_auth`); elsewhere NSH's web sign-in session (`nsh-oauth2`) opens it in the default browser and
 /// takes the callback, a link of a scheme Safay claims ([`url_schemes`]), as the session's end. On the engine thread,
 /// under an owner that lasts the sign-in (`Store::task`).
 pub fn web_sign_in(url: &str, callback_scheme: &str) -> std::sync::mpsc::Receiver<Signed> {
@@ -125,7 +125,8 @@ pub fn web_sign_in(url: &str, callback_scheme: &str) -> std::sync::mpsc::Receive
     }
     #[cfg(not(target_os = "macos"))]
     {
-        use nsh_core::{auth_session::AuthSessionOutcome, prelude::*};
+        use nsh_core::prelude::*;
+        use nsh_oauth2::{AuthSessionOutcome, AuthSessionRequest, open_auth_session};
         let (sender, receiver) = std::sync::mpsc::channel();
         // A callback scheme NSH's session refuses (Google's, longer than it takes): Safay's own Custom Tab.
         #[cfg(target_os = "android")]
@@ -135,11 +136,11 @@ pub fn web_sign_in(url: &str, callback_scheme: &str) -> std::sync::mpsc::Receive
         }
         // iOS: the system's own session, which NSH's opens too, called directly.
         #[cfg(target_os = "ios")]
-        if callback_scheme.len() > nsh_core::auth_session::MAX_SCHEME_LEN {
+        if callback_scheme.len() > nsh_oauth2::MAX_SCHEME_LEN {
             drop(sender);
             return web_auth::start(url, callback_scheme);
         }
-        let session = open_auth_session(nsh_core::auth_session::AuthSessionRequest::new(url, callback_scheme));
+        let session = open_auth_session(AuthSessionRequest::new(url, callback_scheme));
         spawn(async move {
             drop(sender.send(match session.await {
                 Ok(AuthSessionOutcome::Completed(callback)) => Signed::Callback(callback),
@@ -188,7 +189,7 @@ pub fn cancel_web_sign_in() {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     web_auth::cancel();
     #[cfg(not(target_os = "macos"))]
-    nsh_core::prelude::close_auth_session();
+    nsh_oauth2::close_auth_session();
     #[cfg(target_os = "android")]
     web_sign_in_android::cancel();
 }

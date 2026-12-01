@@ -1304,7 +1304,7 @@ pub fn switch(on: impl Fn() -> bool + Copy + 'static) -> impl IntoElement {
         .pointer_events(nsh_core::PointerEvents::None)
         // The row is the switch screen readers hear (`switch_row`).
         .accessibility_elements_hidden(true)
-        .child(nsh_core::mobile::switch().checked(on))
+        .child(nsh_system_controls::switch().checked(on))
         .into_element();
     if IOS {
         return view()
@@ -1367,8 +1367,8 @@ pub fn choice<T: Copy + PartialEq + 'static>(
         let values: Vec<T> = options.iter().map(|(v, _)| *v).collect();
         let names: Vec<Box<dyn Fn() -> SharedString>> = options.into_iter().map(|(_, n)| n).collect();
         let chosen = values.clone();
-        return nsh_core::mobile::segmented_control()
-            .items(move || names.iter().map(|n| nsh_core::mobile::SegmentedControlItem::new(n())).collect::<Vec<_>>())
+        return nsh_system_controls::segmented_control()
+            .items(move || names.iter().map(|n| nsh_system_controls::SegmentedControlItem::new(n())).collect::<Vec<_>>())
             .selected_index(move || values.iter().position(|v| *v == get()).unwrap_or(0) as u32)
             .on_change(move |index: &u32| {
                 if let Some(v) = chosen.get(*index as usize) {
