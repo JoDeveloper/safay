@@ -67,8 +67,14 @@ fn qr(s: Store) -> impl IntoElement {
                 .items_center()
                 .gap(px(12.0))
                 .child(view().p(px(8.0)).rounded(px(12.0)).bg(white()).child(image(move || s.qr.with(|v| v.to_string())).size(px(240.0))))
+                // The account's name, wherever the code was asked for: the list's menu opens it without the details.
                 .child(ui::title(text(move || {
-                    s.detail.with(|d| d.as_ref().map(|d| SharedString::from(d.issuer.clone())).unwrap_or_default())
+                    let Some(crate::store::Sheet::Qr(id)) = s.sheet.get() else { return SharedString::default() };
+                    s.projection
+                        .with(|p| p.rows.iter().find(|r| r.id == id).map(|r| r.issuer.clone()))
+                        .or_else(|| s.detail.with(|d| d.as_ref().filter(|d| d.id == id).map(|d| d.issuer.clone())))
+                        .map(SharedString::from)
+                        .unwrap_or_default()
                 })))
                 .child(
                     ui::dim(ui::caption(text(move || {
