@@ -1,8 +1,8 @@
 # Platforms
 
 macOS is the primary platform. Android has a phone interface of its own (`src/mobile`) over the same core and is
-supported from Android 12. iOS and iPadOS share that interface in the system's look; they run in the simulator and on an
-iPhone with a development package, and have not been released. Windows and Linux share every page and the whole core, but CI does not build
+supported from Android 12. iOS and iPadOS share that interface in the system's look and are released on the
+[App Store](https://apps.apple.com/app/id6840362118) for iOS 15 or later. Windows and Linux share every page and the whole core, but CI does not build
 them yet.
 Windows has not been run end to end; Linux has, on one system (see [Linux details](#linux-details)). The parts below
 marked *coded* are written and untested on a real system. The interface shows a capability only where
@@ -26,7 +26,7 @@ marked *coded* are written and untested on a real system. The interface shows a 
 | Launch at login, background launch | Yes | Not yet | Yes (XDG autostart; "Start in Tray") | — | — |
 | Select a QR code on screen; camera | Yes | Not yet | Yes (the Screenshot and Camera portals) | Camera, and a photo from the gallery | Coded: camera; a photo from the library |
 | Launchers (Alfred, Raycast, Tinycast) | Yes | — | — | — | — |
-| App updates | Yes (signed packages with an update source) | Coded (the app's folder) | Yes (the app's folder) | Google Play, or a newer APK | The App Store (not yet) |
+| App updates | Yes (signed packages with an update source) | Coded (the app's folder) | Yes (the app's folder) | Google Play, or a newer APK | The App Store |
 
 On Windows and Linux, Settings opens as a dialog over the main window; macOS uses its own window.
 

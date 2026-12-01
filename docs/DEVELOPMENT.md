@@ -284,12 +284,16 @@ Traditional Chinese (`/`, `/zh-hans/`, `/zh-hant/`). Pages are templates in `sit
 `site/i18n/<lang>.json`, and `site/build.py` (standard library only) renders them into `build/site/dist/`, taking the
 version from `Cargo.toml` and the brand marks and the code font from `assets/`. Every outbound link is in
 `site/links.toml`; the download button points at `releases/latest/download/Safay-<version>.dmg`, so redeploy the site
-after each release. Copy speaks of "your device", not of one system; the download section lists the systems, with
-those not published yet marked "Coming soon".
+after each release. Copy speaks of "your device", not of one system. The hero's button and the download cards follow
+the visitor's device (`site/src/assets/site.js`): the DMG on a Mac, the App Store on an iPhone or iPad, the APK on
+Android. The download section has a card per released system and names the ones still to come. The App Store badges in
+`site/src/assets/badges/` are Apple's artwork for each language, unmodified.
 
 - `make site` builds it and `make site-serve` serves it at `http://localhost:8787`.
 - `make site-shots` refreshes `site/shots/*.webp` and the logo sizes from `docs/img/` and `docs/screenshots/` (needs
-  Pillow). Commit the results; the site build never runs the app.
+  Pillow). Commit the results; the site build never runs the app. It keeps `site/shots/device-*.webp`: store
+  screenshots in device frames, made separately because the frames are licensed artwork that stays out of the
+  repository.
 - `make site-deploy` builds the site and runs the pinned wrangler from `build/site/`. The first run opens a browser to
   sign in to Cloudflare. The `gicek.com` zone must be on that account; wrangler then binds the custom domain
   (`[[routes]]` in `site/wrangler.toml`) and creates its DNS record. Headers, including the Content Security Policy,

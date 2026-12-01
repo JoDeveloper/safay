@@ -90,6 +90,9 @@ h1, h2, h3 { margin: 0; font-weight: 700; text-wrap: balance; color: var(--ink);
 h1 { font-size: clamp(40px, 6.4vw, 76px); line-height: 1.04; letter-spacing: -0.032em; }
 h2 { font-size: clamp(28px, 3.6vw, 42px); line-height: 1.12; letter-spacing: -0.022em; }
 :lang(zh) h1, :lang(zh) h2 { letter-spacing: 0; line-height: 1.2; }
+/* Chinese headings break at punctuation rather than inside a word; a phrase too long for the line still wraps. */
+:lang(zh) h1, :lang(zh) h2 { word-break: keep-all; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
 p { margin: 0; text-wrap: pretty; }
 
 kbd {
@@ -242,6 +245,21 @@ kbd {
 .lede { max-width: 36em; color: var(--ink-2); font-size: clamp(18px, 1.6vw, 20px); }
 .kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; margin-top: 6px; }
+/* The other platforms' downloads, as store badges of one height under the main button. The App Store badge is Apple's
+   artwork for each language, unmodified; the others are drawn to match it (black, gray hairline, two lines of text). */
+.stores { display: flex; flex-wrap: wrap; gap: 10px; margin: -4px 0 0; padding: 0; list-style: none; }
+.store, .store-badge { display: block; border-radius: 9px; transition: transform 140ms var(--ease-out), opacity 140ms ease; }
+.store { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 11px; background: #000; color: #fff; box-shadow: inset 0 0 0 1px #a6a6a6; }
+.store span { display: grid; line-height: 1.1; }
+.store small { font-size: 10.5px; font-weight: 500; letter-spacing: 0.01em; }
+.store strong { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+/* Apple's Chinese badges put the small line under the name; the others follow. */
+:lang(zh) .store small { order: 1; }
+.store-badge img { display: block; height: 44px; width: auto; }
+.store-badge-large img { height: 52px; }
+.store:hover, .store-badge:hover { text-decoration: none; }
+@media (hover: hover) { .store:hover, .store-badge:hover { opacity: 0.82; } }
+.store:active, .store-badge:active { transform: scale(0.96); }
 
 .live-code {
   display: inline-flex;
@@ -401,16 +419,46 @@ kbd {
 .notfound .live-code { margin-bottom: 26px; font-size: 22px; padding: 10px 18px; }
 
 /* Download: the one action of the page again, with what the file is. No card: the section's own surface carries it. */
+/* Phones and tablets, all on the accounts page: an iPad in the back, an unfolded iPhone Duo in front of its lower left,
+   the folded Duo, an iPhone and an Android phone in the front row. Each picture is a device frame with its screenshot
+   and a transparent outside, so the shadow follows the frame. */
+.phone-section { background: var(--surface); }
+.phone-copy { justify-items: center; text-align: center; margin-bottom: clamp(36px, 5vw, 64px); }
+.phone-copy > p { max-width: 34em; }
+.phone-section .stores { justify-content: center; margin-top: 8px; }
+.devices { position: relative; aspect-ratio: 29 / 20; max-width: 1120px; margin: 0 auto; }
+.device { position: absolute; height: auto; filter: drop-shadow(0 22px 32px rgba(20, 30, 60, 0.16)) drop-shadow(0 2px 4px rgba(20, 30, 60, 0.08)); }
+.device-ipad { width: 56%; left: 22%; top: 0; }
+.device-duo-open { width: 40%; left: 0; top: 30%; }
+.device-duo { width: 20%; left: 30%; bottom: 0; }
+.device-android { width: 15.5%; right: 0; bottom: 5%; }
+.device-iphone { width: 15.5%; right: 14%; bottom: 0; }
+/* Narrow screens: no room for five. The iPad fills the width and the two phones grow, so their codes stay readable. */
+@media (max-width: 640px) {
+  .devices { aspect-ratio: 1 / 1.12; }
+  .device-duo, .device-duo-open { display: none; }
+  .device-ipad { width: 100%; left: 0; }
+  .device-android { width: 38%; right: 4%; bottom: 0; }
+  .device-iphone { width: 38%; right: auto; left: 4%; }
+}
+@media (prefers-color-scheme: dark) { .device { filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.22)) drop-shadow(0 24px 36px rgba(0, 0, 0, 0.5)); } }
+
+
 .download-section { background: var(--surface); }
-.download-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px clamp(32px, 6vw, 88px); align-items: start; }
-.download-actions { display: grid; gap: 14px; justify-items: start; }
-.download-links { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 15px; font-weight: 500; }
-/* Where Safay runs: one line per system, its state at the end. The available one carries the accent. */
-.platform-list { display: grid; width: 100%; margin: 18px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.platform-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: 15px; }
-.platform-state { color: var(--ink-3); font: 600 12px/1.5 var(--mono); letter-spacing: 0.02em; }
-.platform-list .is-available .platform-state { color: var(--accent-ink); }
-.platform-list a.platform-state:hover { text-decoration: underline; }
+.download-head { margin-bottom: clamp(32px, 4vw, 48px); }
+/* One card per released platform: what it needs, how to get it, how it updates. The card for this device carries
+   the accent. */
+.platforms { --platform-bg: var(--bg); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.platform { display: grid; grid-template-rows: auto auto auto 52px 1fr; justify-items: start; align-items: start; gap: 6px; padding: 28px 26px 26px; border-radius: var(--r-lg); background: var(--platform-bg); box-shadow: inset 0 0 0 1px var(--line); }
+.platform.is-current { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.platform-icon { width: 28px; height: 28px; margin-bottom: 8px; color: var(--accent-ink); }
+.platform h3 { font-size: 20px; letter-spacing: -0.012em; }
+.platform-req { color: var(--ink-2); font-size: 15px; margin-bottom: 14px; }
+.platform .button { min-height: 44px; }
+.platform .fine { margin-top: 12px; }
+.nowrap { white-space: nowrap; }
+.download-more { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 24px; color: var(--ink-3); font-size: 15px; }
+.download-more a { font-weight: 500; }
 .launchers { max-width: 34em; margin-top: 4px; }
 
 /* Footer */
@@ -423,7 +471,12 @@ kbd {
 
 /* Responsive */
 @media (max-width: 900px) {
-  .two-col, .download-row { grid-template-columns: minmax(0, 1fr); }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+  .platforms { grid-template-columns: minmax(0, 1fr); }
+  .platform { grid-template-rows: none; }
+  /* One column: this device's card first. */
+  .platform.is-current { order: -1; }
+  .download-more span { flex-basis: 100%; }
   .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .security-head { grid-template-columns: minmax(0, 1fr); }
   .spec-list li { grid-template-columns: 2.6em minmax(0, 1fr); }

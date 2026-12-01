@@ -1,0 +1,11 @@
+          <ul class="stores">
+            <li data-platform="mac" hidden><a class="store" href="{{@link mac}}">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M2.5 19h19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <span><small>{{store_mac_small}}</small><strong>{{store_mac}}</strong></span>
+            </a></li>
+            <li data-platform="ios"><a class="store-badge" href="{{@link app_store}}"><img src="/assets/badges/app-store-{{@lang}}.svg" width="{{store_badge_width}}" height="44" alt="{{dl_ios_cta}}"></a></li>
+            <li data-platform="android"><a class="store" href="{{@link android}}">
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="6.5" y="2.75" width="11" height="18.5" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 18h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <span><small>{{store_android_small}}</small><strong>{{store_android}}</strong></span>
+            </a></li>
+          </ul>

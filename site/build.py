@@ -221,8 +221,11 @@ def shots() -> None:
 
     target = SITE / "shots"
     target.mkdir(exist_ok=True)
+    # device-*.webp are store screenshots in device frames, made outside this script from frames that aren't in the
+    # repository; they stay.
     for stale in target.glob("*.webp"):
-        stale.unlink()
+        if not stale.name.startswith("device-"):
+            stale.unlink()
     for source, name in SHOT_SOURCES.items():
         png = ROOT / source
         if not png.exists():

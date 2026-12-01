@@ -1,10 +1,10 @@
 # Safay
 
-Safay is a two-factor authenticator for the desktop and Android. It keeps your TOTP accounts in a local, end-to-end encrypted vault,
+Safay is a two-factor authenticator for the desktop, iPhone, iPad and Android. It keeps your TOTP accounts in a local, end-to-end encrypted vault,
 shows the current codes, and backs the vault up to a location you choose — without a Safay account or server.
 
 The interface is written in Rust with [NSH](https://github.com/longbridge/nsh), a native UI framework, so one code base
-renders native windows on macOS, Windows and Linux, and a phone interface of its own on Android.
+renders native windows on macOS, Windows and Linux, and a phone interface of its own on iOS, iPadOS and Android.
 
 ![Accounts](docs/img/accounts-light.png)
 
@@ -13,10 +13,11 @@ renders native windows on macOS, Windows and Linux, and a phone interface of its
 | Platform | Get it |
 |---|---|
 | **macOS** 14 or later, Apple silicon | `Safay-<version>.dmg` from the [latest release](https://github.com/gicek/safay/releases/latest): open it and drag Safay to Applications. Signed and notarized. |
+| **iPhone and iPad**, iOS 15 or later | [Safay on the App Store](https://apps.apple.com/app/id6840362118). Free; the App Store installs it and keeps it up to date. |
 | **Android** 12 or later | `Safay-<version>-android-arm64-v8a.apk` from the [latest release](https://github.com/gicek/safay/releases/latest) (`armeabi-v7a` for older 32-bit phones); Google Play is coming. Both are signed with the same key, so either one updates the other. |
 | **Windows**, **Linux** | Not published yet. They build from the same code; Linux has been run end to end on one system, Windows not yet. See [Platforms](docs/PLATFORMS.md) and [Getting started](#getting-started). |
 
-On its second launch Safay asks whether to check for updates once a day; each new version then opens in its update
+On macOS, on its second launch Safay asks whether to check for updates once a day; each new version then opens in its update
 window, or downloads and installs on its own if you choose. The other files on each release — the zip, the `.tar.gz` update archive and `latest.json` — are for the
 updater and for scripts; you don't need them to install. Each release's notes are in [CHANGELOG.md](CHANGELOG.md).
 

@@ -32,11 +32,27 @@
     if (event.key === "Escape") document.querySelectorAll(".lang-menu[open]").forEach((menu) => menu.removeAttribute("open"));
   });
 
-  // On Android, the download buttons offer the APK, and their notes say what it needs.
-  if (/Android/i.test(navigator.userAgent)) {
-    document.querySelectorAll("[data-android-href]").forEach((link) => { link.href = link.dataset.androidHref; });
-    document.querySelectorAll("[data-android-text]").forEach((element) => { element.textContent = element.dataset.androidText; });
+  // On Android the download buttons offer the APK, and on iPhone and iPad the App Store; their notes say what each needs.
+  // iPadOS reports itself as a Mac, so a touch screen tells the two apart.
+  const ua = navigator.userAgent;
+  const device = /Android/i.test(ua) ? "android"
+    : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios" : null;
+  if (device) {
+    document.querySelectorAll(`[data-${device}-href]`).forEach((link) => { link.href = link.dataset[`${device}Href`]; });
+    document.querySelectorAll(`[data-${device}-text]`).forEach((element) => { element.textContent = element.dataset[`${device}Text`]; });
   }
+  // Elements for one device only, or for every device but one (the App Store badge replaces the button on iPhone and iPad).
+  if (device) {
+    document.querySelectorAll("[data-device-only]").forEach((element) => { element.hidden = element.dataset.deviceOnly !== device; });
+    document.querySelectorAll("[data-device-hide]").forEach((element) => { element.hidden = element.dataset.deviceHide === device; });
+  }
+  // The badges under the hero's button offer the other platforms: hide this device's, show the Mac's where it isn't the button.
+  if (device) {
+    document.querySelectorAll(".stores [data-platform]").forEach((item) => { item.hidden = item.dataset.platform === device; });
+  }
+  // The download card for this device carries the accent.
+  const current = device || (/Macintosh/.test(ua) ? "mac" : null);
+  document.querySelectorAll(".platform[data-platform]").forEach((card) => { card.classList.toggle("is-current", card.dataset.platform === current); });
 
   // Header hairline once the page scrolls.
   const header = document.querySelector(".site-header");
