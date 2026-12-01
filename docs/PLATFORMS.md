@@ -121,7 +121,7 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 ## Known issues
 
 - Android 16 and later: Back while the keyboard shows closes the page along with the keyboard.
-- iOS: the system's sidebar of a split view is not used on iPad (NSH's `SplitView` ends the app there); Safay draws its
+- iOS: the system's sidebar of a split view is not used on iPad (pages pushed in NSH's `SplitView` take no touches); Safay draws its
   own. Switches are on in the accent color rather than the system's green.
 - Opening the menu bar panel with its shortcut before the menu bar icon has ever been clicked places it at the top right
   of the display the pointer is on, not under the icon: NSH reports the icon's position only on clicks.
