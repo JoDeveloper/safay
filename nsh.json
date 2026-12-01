@@ -51,7 +51,8 @@
       "<activity android:name=\"com.gicek.safay.DropboxAuthActivity\" android:exported=\"true\" android:excludeFromRecents=\"true\" android:noHistory=\"true\" android:theme=\"@android:style/Theme.Translucent.NoTitleBar\"/>"
     ],
     "queries": [
-      "<package android:name=\"com.dropbox.android\"/>"
+      "<package android:name=\"com.dropbox.android\"/>",
+      "<intent><action android:name=\"android.intent.action.VIEW\"/><category android:name=\"android.intent.category.BROWSABLE\"/><data android:scheme=\"https\"/></intent>"
     ]
   },
   "schemes": [
