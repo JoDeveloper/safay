@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ## [Unreleased]
 
+### Changed
+
+- **Smaller app**: Safay for iPhone and iPad takes about a third less space on your device.
+
+### Fixed
+
+- On phones and tablets, the QR code shows the account's name when you open it from the list.
+
 ## [1.7.0] - 2026-11-30
 
 Get reminders to change old keys, and unlock your Mac with Touch ID on the lock screen.

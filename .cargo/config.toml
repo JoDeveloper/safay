@@ -1,5 +1,5 @@
-# The cryptography stays optimized for speed in every release build, including Android's, which is otherwise
-# optimized for size (scripts/android.py): Argon2 derives the vault key on every unlock. Desktop release builds use
+# The cryptography stays optimized for speed in every release build, including Android's and iOS's, which are otherwise
+# optimized for size (scripts/android.py, scripts/ios.py): Argon2 derives the vault key on every unlock. Desktop release builds use
 # opt-level 3 throughout (Cargo.toml), so this changes nothing there.
 [profile.release.package.argon2]
 opt-level = 3

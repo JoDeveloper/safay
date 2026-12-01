@@ -150,7 +150,11 @@ Development and demo packages allow screenshots of the unlocked app (`SAFAY_ALLO
 it out of screenshots and the recent apps' pictures. Release packages (`--release`) are built for size: NSH builds them
 in a workspace of its own without a release profile, so `scripts/android.py` sets one through `CARGO_PROFILE_RELEASE_*`
 (`opt-level = "s"`, fat LTO, one codegen unit), while `.cargo/config.toml` keeps the cryptography at `opt-level = 3`,
-since Argon2 runs on every unlock.
+since Argon2 runs on every unlock. `scripts/ios.py` builds every iOS package, for a device or the simulator, the same
+way, and also strips the symbol table.
+
+The manifest queries for browsers that open `https` links (`nsh.json`'s `android.queries`): web sign-ins check that a
+browser can show the page before they open it, and since Android 11 an app sees only the apps its manifest asks about.
 
 On Android, Safay keeps everything in the directory the system's backup and device transfer skip
 (`getNoBackupFilesDir()`, `platform::android::storage_directory`), and moves files an earlier build left in NSH's data

@@ -34,6 +34,15 @@ import package  # noqa: E402  (local.toml settings)
 root = Path(__file__).resolve().parent.parent
 ICLOUD_CONTAINER = package.ICLOUD_CONTAINER
 DEVELOPER = {"DEVELOPER_DIR": os.environ.get("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")}
+# Packages are optimized for size, as Android's release packages are (scripts/android.py): NSH builds them in a workspace
+# of its own, which has no release profile, and Cargo's default has no LTO and keeps the symbol table. The cryptography
+# keeps opt-level 3 through .cargo/config.toml (Argon2 runs on every unlock).
+SIZE_PROFILE = {
+    "CARGO_PROFILE_RELEASE_OPT_LEVEL": "s",
+    "CARGO_PROFILE_RELEASE_LTO": "fat",
+    "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1",
+    "CARGO_PROFILE_RELEASE_STRIP": "symbols",
+}
 
 
 def profile(path: Path) -> dict:
@@ -104,7 +113,7 @@ def simulator(run: bool, rest: list[str]) -> None:
     xml.write_bytes(plistlib.dumps({"application-identifier": identifier, "keychain-access-groups": [identifier]}))
     subprocess.run(["derq", "query", "-f", "xml", "-i", str(xml), "-o", str(der), "--raw"], check=True)
     sections = " ".join(f"-Clink-arg=-Wl,-sectcreate,__TEXT,{name},{path}" for name, path in (("__entitlements", xml), ("__ents_der", der)))
-    env = {**os.environ, **DEVELOPER, "CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS": sections}
+    env = {**os.environ, **DEVELOPER, **SIZE_PROFILE, "CARGO_TARGET_AARCH64_APPLE_IOS_SIM_RUSTFLAGS": sections}
     command = [
         sys.executable,
         str(root / "scripts/nsh.py"),
@@ -180,7 +189,7 @@ def main() -> None:
         str(out),
         *rest,
     ]
-    env = {**os.environ, **DEVELOPER, "SAFAY_ALLOW_SCREENSHOTS": "1"}
+    env = {**os.environ, **DEVELOPER, **SIZE_PROFILE, "SAFAY_ALLOW_SCREENSHOTS": "1"}
     code = subprocess.call(command, cwd=root, env=env)
     if code or not args.run:
         raise SystemExit(code)
