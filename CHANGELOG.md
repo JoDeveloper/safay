@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ### Changed
 
+- **Search**: searching looks through all your accounts, whichever category you have open.
 - **Smaller app**: Safay for iPhone and iPad takes about a third less space on your device.
 
 ### Fixed

@@ -686,8 +686,11 @@ impl Session {
         }
         Ok(())
     }
+    /// The vault as the interface shows it: the accounts of `category` (all with `None`), or, while `query` holds a
+    /// search, every account it matches, whatever the category.
     pub fn projection(&mut self, query: &str, category: Option<Uuid>) -> Result<Projection, Error> {
         self.tick();
+        let category = if query.trim().is_empty() { category } else { None };
         let exists = self.exists;
         let has_snapshot = self.has_snapshot;
         let mut p = Projection { exists, has_snapshot, waiting: self.waiting(), preferences: self.preferences, ..Default::default() };

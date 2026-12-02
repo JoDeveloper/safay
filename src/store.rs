@@ -1707,9 +1707,10 @@ impl Store {
         ids.insert(next as usize, moved);
         self.reorder_rows(ids);
     }
-    /// Saves the shown rows' new order (a finished drag); during a search the hidden accounts keep their places.
+    /// Saves the shown rows' new order (a finished drag); during a search the hidden accounts keep their places. A search
+    /// looks through every account, so its rows are ordered among all of them, not in the chosen category.
     pub fn reorder_rows(self, ids: Vec<Uuid>) {
-        let category = self.category.get();
+        let category = if self.query.with(|q| q.trim().is_empty()) { self.category.get() } else { None };
         self.dispatch(true, move |s| {
             s.reorder(category, &ids)?;
             Ok(Payload::Silent)

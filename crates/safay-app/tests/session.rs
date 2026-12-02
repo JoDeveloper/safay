@@ -174,8 +174,17 @@ fn importing_and_categories_preserve_shared_rules() {
     let account = p.rows[0].id;
     s.membership(cat, account, true).unwrap();
     assert_eq!(s.projection("", Some(cat)).unwrap().rows.len(), 1);
+    // A search looks through every account, not only the chosen category's; its rows reorder among all of them.
+    assert_eq!(s.import_text(&other), Ok(1));
+    assert_eq!(s.projection("", Some(cat)).unwrap().rows.len(), 1);
+    let found = s.projection("other", Some(cat)).unwrap();
+    assert_eq!(found.rows.len(), 1);
+    assert_eq!(found.rows[0].issuer, "Other");
+    assert_eq!(s.projection(" ", Some(cat)).unwrap().rows.len(), 1);
+    assert_eq!(s.reorder(Some(cat), &[found.rows[0].id]), Err(Error::Fields));
+    s.reorder(None, &[found.rows[0].id]).unwrap();
     s.delete_category(cat).unwrap();
-    assert_eq!(s.projection("", None).unwrap().rows.len(), 1);
+    assert_eq!(s.projection("", None).unwrap().rows.len(), 2);
 }
 #[test]
 fn weak_password_cannot_create_a_vault() {
