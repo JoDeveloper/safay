@@ -74,6 +74,10 @@ pub mod symbols;
 pub mod web_auth;
 
 // Linux only.
+/// Running from an AppImage: the desktop and autostart entries start the image, not its temporary mount.
+#[cfg(target_os = "linux")]
+#[path = "appimage_linux.rs"]
+pub mod appimage;
 /// Placing the tray's quick panel where Hyprland lets an app ask for it.
 #[cfg(target_os = "linux")]
 #[path = "hyprland_linux.rs"]
@@ -244,6 +248,23 @@ pub mod supports {
     pub const UPDATES: bool = true;
     /// Launchers (Alfred, Raycast, Tinycast) through AppleScript: the third-party plugin interface.
     pub const AUTOMATION: bool = cfg!(target_os = "macos");
+}
+/// Whether the app launches at login (the system's login item, not a stored preference). From an AppImage, the
+/// autostart entry Safay writes for the image (`appimage`); elsewhere NSH's login item.
+pub async fn launch_at_login() -> bool {
+    #[cfg(target_os = "linux")]
+    if appimage::image().is_some() {
+        return appimage::launch_at_login(APP_ID);
+    }
+    nsh_core::element::desktop::launch_at_login().await
+}
+/// Turns launching at login on or off; the error is the system's, for the user.
+pub async fn set_launch_at_login(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if appimage::image().is_some() {
+        return appimage::set_launch_at_login(APP_ID, "Safay", enabled).map_err(|e| e.to_string());
+    }
+    nsh_core::element::desktop::set_launch_at_login(enabled).await.map_err(|e| e.to_string())
 }
 /// Whether this build updates itself (fixed per build: the package carries an update source).
 pub fn updates_configured() -> bool {

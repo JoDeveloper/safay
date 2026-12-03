@@ -94,6 +94,7 @@ pub fn App() -> impl IntoElement {
         }
         #[cfg(target_os = "linux")]
         {
+            platform::linux::track_input(controller.clone());
             if !*preview {
                 platform::linux::configure(controller.clone());
             }

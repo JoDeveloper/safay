@@ -12,10 +12,11 @@ build's own.
 
 Outputs in build/dist/: on macOS `Safay.app` (notarized and stapled), `Safay-<version>.dmg` (first installs),
 `Safay-<version>-macos-<arch>.zip` (the stapled app) and `Safay-<version>-macos-<arch>.tar.gz` (the update archive); on
-Linux `Safay-<version>-linux-<arch>.tar.gz`, on Windows `Safay-<version>-windows-<arch>.zip`; `latest.json` and
-`latest.json.sig` (with an update source and the key; publish them next to the archives, or under
-`download_url_prefix`), and `Safay-<version>-<os>.env` (version, build, hashes, what was done). A release removes only
-its own system's earlier outputs and the manifest, so the files copied from the others stay.
+Linux `Safay-<version>-linux-<arch>.tar.gz` and `Safay-<version>-linux-<arch>.AppImage` (not in the manifest), on
+Windows `Safay-<version>-windows-<arch>.zip`; `latest.json` and `latest.json.sig` (with an update source and the key;
+publish them next to the archives, or under `download_url_prefix`), and `Safay-<version>-<os>.env` (version, build,
+hashes, what was done). A release removes only its own system's earlier outputs and the manifest, so the files copied
+from the others stay.
 
 Android (`--android`, on macOS): tests, then one APK for each ABI, `Safay-<version>-android-<abi>.apk`, signed with
 the app-signing key, for direct installs, and `Safay-<version>-android.aab`, signed with the upload key, for Google Play
@@ -149,18 +150,23 @@ def release_package(metadata: dict, version: str, build: str, system: str, dist:
     clean(dist, system)
     with tempfile.TemporaryDirectory() as out:
         run(sys.executable, str(root / "scripts/package.py"), "--release", "--out", out, cwd=root)
-        built = [p for p in Path(out).iterdir() if p.name.startswith(f"Safay-{version}-{system}-")]
-        if len(built) != 1:
+        built = [p for p in Path(out).iterdir() if p.name.startswith(f"Safay-{version}-{system}-") and p.is_file()]
+        updates = [p for p in built if p.name.endswith((".tar.gz", ".zip"))]
+        if len(updates) != 1:
             raise SystemExit(f"error: expected one {system} archive from scripts/package.py, found {[p.name for p in built]}")
         dist.mkdir(parents=True, exist_ok=True)
-        archive = dist / built[0].name
-        shutil.move(built[0], archive)
+        # The update archive, and on Linux the AppImage beside it.
+        for path in built:
+            shutil.move(path, dist / path.name)
+        archive = dist / updates[0].name
+        others = [dist / p.name for p in built if p not in updates]
     if sign:
         write_manifest(metadata, version, update_url, secret, dist, config)
     env = dist / f"Safay-{version}-{system}.env"
     env.write_text(
         f"VERSION={version}\nBUILD={build}\nUPDATE_ARCHIVE={archive.name}\nUPDATE_ARCHIVE_SHA256={digest(archive)}\n"
-        f"UPDATER={'yes' if update_url else 'no'}\nMANIFEST={'latest.json' if sign else 'none'}\n",
+        f"UPDATER={'yes' if update_url else 'no'}\nMANIFEST={'latest.json' if sign else 'none'}\n"
+        + "".join(f"PACKAGE={p.name}\nPACKAGE_SHA256={digest(p)}\n" for p in others),
         encoding="utf-8",
     )
     print(env.read_text(encoding="utf-8"))

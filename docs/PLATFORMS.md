@@ -3,25 +3,25 @@
 macOS, Android, and iOS and iPadOS are released. Android and iOS share a phone and tablet interface of their own
 (`src/mobile`) over the same core, each in its system's look: Android 12 or later gets signed APKs with every release,
 and iOS 15 or later gets the [App Store](https://apps.apple.com/app/id6840362118). Windows and Linux share every desktop
-page and the whole core, but are not published and CI does not build them yet.
-Windows has run from development builds on Windows 11 (the rows marked yes), not yet on Windows 10 or from a release
-package; Linux has run end to end on one system (see [Linux details](#linux-details)). The parts below marked *coded* are written and untested
-on a real system. The interface shows a capability only where
+page and the whole core. Linux (x86-64) is released as an AppImage with an install script and has run end to end on one
+system (see [Linux details](#linux-details)). Windows is not published: it has run from development builds on Windows
+11 (the rows marked yes), not yet on Windows 10 or from a release package. CI builds neither yet. The parts below
+marked *coded* are written and untested on a real system. The interface shows a capability only where
 `platform::supports` (in `src/platform/mod.rs`) says the platform has it.
 
 ## Capabilities
 
 | Capability | macOS | Windows | Linux | Android | iOS |
 |---|---|---|---|---|---|
-| Vault, accounts, categories, codes, import and export | Yes | Yes | Coded | Yes (exports go to the share sheet) | Yes (exports go to the share sheet) |
-| Folder backup | Yes | Coded | Coded | — | — |
+| Vault, accounts, categories, codes, import and export | Yes | Yes | Yes | Yes (exports go to the share sheet) | Yes (exports go to the share sheet) |
+| Folder backup | Yes | Coded | Yes | — | — |
 | WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Yes (the Keychain) |
 | Dropbox, OneDrive, Google Drive | Yes | Coded (sign-in in the browser) | Coded (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Yes (Dropbox app or the system's sign-in session) |
 | iCloud | Yes | Listed, unavailable (CloudKit is Apple-only) | — | — | Yes |
 | Touch ID / hardware-protected unlock | Touch ID | Windows Hello (a WebAuthn hmac-secret wraps the vault key) | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Face ID or Touch ID (a Secure Enclave key) |
-| Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Coded (logind, screensaver) | Yes (screen off) | Yes (device lock) |
-| Auto-lock on app input | Yes | Partial (input inside the page only) | Partial | Yes (also in the background) | Yes |
-| Secret clipboard | Yes | Coded (excluded from history and cloud clipboard) | Coded (password-manager hint, no PRIMARY) | Yes (marked sensitive, expires) | Yes (this device only, expires) |
+| Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Screen lock: yes (Hyprland's session lock; logind and the screensaver services elsewhere). Sleep, user switch: coded (logind) | Yes (screen off) | Yes (device lock) |
+| Auto-lock on app input | Yes | Partial (input inside the page only) | Yes | Yes (also in the background) | Yes |
+| Secret clipboard | Yes | Coded (excluded from history and cloud clipboard) | Yes (password-manager hint, no PRIMARY, expires) | Yes (marked sensitive, expires) | Yes (this device only, expires) |
 | Menu bar / tray panel | Yes | Yes (the notification area) | Yes (StatusNotifierItem) | — | — |
 | Global shortcuts | Yes | Yes | Yes (the GlobalShortcuts portal) | — | — |
 | Launch at login, background launch | Yes | Yes (the Run key; "Start in Tray") | Yes (XDG autostart; "Start in Tray") | — | — |
@@ -117,7 +117,15 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 
 - Checked on Arch Linux with Hyprland 0.56 (Omarchy) and GTK 4.24: the build, every test (`make ci`'s steps and
   `nsh test --target linux`), creating, locking and unlocking a vault, both ways of scanning a QR code, the tray, the
-  global shortcuts, launching at login, and tiled and floating layouts. Other desktops are untested.
+  global shortcuts, launching at login, tiled and floating layouts, the AppImage, importing and exporting through the
+  desktop's file dialogs, folder backup, the clipboard's expiry and history hint, the auto-lock timer, and locking with
+  the screen. Other desktops are untested.
+- The release package, built on Ubuntu 24.04, was installed with `scripts/install.sh` and started (under Xvfb, from
+  the folder and as an AppImage) on Ubuntu 24.04, Debian 13, Fedora 40 and 42, openSUSE Tumbleweed and Arch Linux; on
+  Ubuntu 22.04 and Debian 12 the installer stops, naming their older glibc.
+- Locking: on the screen lock (Hyprland's session lock, which hyprlock and Omarchy's lock screen take; logind's
+  `Lock` and `LockedHint`, and the screensaver services, which GNOME and Plasma send), before sleep, and when another
+  session takes the seat. Without logind, Safay locks whenever none of its windows has the focus.
 - Windows: there is no least size, since tiling compositors choose it; the layout narrows instead. The window buttons
   follow `gtk-decoration-layout`; where the compositor also draws title bars on floating windows (Omarchy),
   `gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:'` removes GTK's.
@@ -139,9 +147,20 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   them.
 - Safay runs once: launching it again or opening a `safay://` link brings the running one forward, from the tray too.
   "Launch at Login" writes an XDG autostart entry (`~/.config/autostart/<app ID>.desktop`).
+- Installing: `curl -fsSL https://safay.gicek.com/install.sh | sh` (`scripts/install.sh`) reads the latest release's
+  update manifest, checks the archive against its SHA-256 and unpacks it to `~/.local/opt/Safay`, with a link in
+  `~/.local/bin` and a desktop entry; `sh -s -- --uninstall` removes them and keeps the vault. It refuses while Safay
+  runs.
+- Packages: a `.tar.gz` of the app's folder and an AppImage of the same folder, x86-64. Both run on the system's
+  glibc (2.39 or newer), GTK 4 (4.14 or newer) and GStreamer: Ubuntu 24.04, Debian 13, Fedora 40, openSUSE Tumbleweed,
+  Arch Linux and newer. GTK also needs OpenGL ES (`libGLESv2.so.2`), which Fedora's `gtk4` leaves out
+  (`libglvnd-gles`); without it GTK stops at launch. The installer checks all this before installing, and names the
+  packages a system lacks. An AppImage writes its desktop entry and autostart entry for the image file itself
+  (`platform::appimage`), since the folder it runs from is gone once it quits; moving the image is picked up at its
+  next start.
 - Updates replace the folder the archive was unpacked to, where the user can write; installed elsewhere (a system
-  location, a package manager's), Safay offers the new version as a download instead. "Check for Updates" is in the
-  tray menu, and a new version opens the update window.
+  location, a package manager's), Safay offers the new version as a download instead; an AppImage offers the new
+  version's image. "Check for Updates" is in the tray menu, and a new version opens the update window.
 - Dropbox, OneDrive and Google Drive sign in in the default browser. The provider redirects to its callback scheme,
   which the desktop entry claims; the link starts Safay again, which hands it to the running one. Google Drive, when
   the build has a "Desktop app" client (`[google.desktop]` in `cloud-keys.toml`), redirects to a port of `127.0.0.1`
@@ -161,10 +180,9 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 ## Windows and Linux: next steps
 
 1. Run the build and `nsh test --target windows` on a real Windows 10 system, and Linux on GNOME and KDE; check the title
-   bar areas and window chrome. On Windows, also try "Select on Screen", "Use Camera" and "Unlock with Windows Hello"
-   at the machine (each opens a system prompt or an overlay).
+   bar areas and window chrome.
 2. Store shortcuts in a platform-neutral form (today they are macOS key codes and Carbon modifiers).
-3. Verify lock events, the clipboard, file dialogs and backup folders under sync clients on each system.
+3. Verify lock events, the clipboard, file dialogs and backup folders under sync clients on Windows, GNOME and KDE.
 4. Windows: update a release package end to end (its folder is replaced entry by entry; the restarted Safay waits for
    the old process, `platform::windows::wait_for_replaced`).
 5. Sign in to Dropbox, OneDrive and Google Drive with Safay's client IDs on both systems; on Windows, the callback

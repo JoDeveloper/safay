@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ## [Unreleased]
 
+### Added
+
+- **Linux**: install Safay with one command from the README, or run it from a single AppImage file.
+
 ### Changed
 
 - **Search**: searching looks through all your accounts, whichever category you have open.
@@ -13,6 +17,8 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 ### Fixed
 
 - On phones and tablets, the QR code shows the account's name when you open it from the list.
+- On Linux, Safay locks as soon as you lock the screen on Hyprland, and typing in Safay keeps it unlocked.
+- On Linux, "Turn Off Backup" and other confirmations asked for from a dialog show above it again.
 
 ## [1.7.0] - 2026-11-30
 

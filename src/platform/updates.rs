@@ -109,7 +109,13 @@ impl Updater {
     }
     /// The offered version's archive, for the user to download where Safay cannot replace itself.
     pub fn download_page(&self) -> Option<String> {
-        self.lock().available.as_ref().map(|a| a.url.clone())
+        let url = self.lock().available.as_ref().map(|a| a.url.clone())?;
+        // An AppImage is replaced by the new version's image, published beside the archive.
+        #[cfg(target_os = "linux")]
+        if super::appimage::image().is_some() {
+            return super::appimage::image_url(&url).or(Some(url));
+        }
+        Some(url)
     }
     pub fn phase(&self) -> Phase {
         self.lock().phase.clone()

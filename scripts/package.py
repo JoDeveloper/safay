@@ -11,7 +11,11 @@ a development package given `SAFAY_UPDATE_URL`, carries NSH's updater files (`ns
 
 Linux and Windows packages are a folder (`Safay/`, the executable at its top) and its archive, named as the update
 manifest reads it: `Safay-<version>-linux-<arch>.tar.gz`, `Safay-<version>-windows-<arch>.zip`. The updater replaces
-that folder wherever the user unpacked it.
+that folder wherever the user unpacked it. Linux also gets `Safay-<version>-linux-<arch>.AppImage`, made of the same
+folder with `appimagetool` (`$APPIMAGETOOL`, else on `PATH`; a release requires it, a development package skips the
+image without it). An image cannot replace itself: it offers the next version's image as a download. A Linux release
+must run on glibc 2.39 (Ubuntu 24.04, Debian 13, Fedora 40 and newer): build it with `scripts/linux_build.py`, which
+builds on Ubuntu 24.04; `--release` refuses an executable that needs a newer glibc.
 
 Output: `build/<system>/debug/` (development) or `build/<system>/release/` (`--release`, which on macOS also writes
 `Safay-<version>-macos-<arch>.zip`), `<system>` being `macos`, `linux` or `windows`; `--out` picks another folder.
@@ -23,6 +27,7 @@ import json
 import os
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -239,6 +244,59 @@ def zip_app(app: Path, archive: Path) -> Path:
     return archive
 
 
+# The newest glibc a Linux release may need: Ubuntu 24.04's (scripts/linux-build.Dockerfile).
+GLIBC_BASELINE = (2, 39)
+
+
+def glibc_needed(exe: Path) -> tuple[int, int]:
+    """The newest glibc symbol version `exe` links to."""
+    symbols = subprocess.run(["objdump", "-T", str(exe)], capture_output=True, text=True, check=True).stdout
+    versions = {tuple(int(n) for n in v.split(".")[:2]) for v in re.findall(r"GLIBC_(\d+\.\d+(?:\.\d+)?)", symbols)}
+    return max(versions, default=(0, 0))
+
+
+def appimagetool() -> str | None:
+    return os.environ.get("APPIMAGETOOL") or shutil.which("appimagetool")
+
+
+def appimage(folder: Path, image: Path, app_id: str, name: str, executable: str, schemes: list[str]) -> Path:
+    """`image`, an AppImage of the package `folder`: the folder in `usr/lib/<app id>`, started by `AppRun`. It runs on
+    the system's GTK 4 and GStreamer, as the folder does."""
+    tool = appimagetool()
+    if tool is None:
+        raise SystemExit("error: appimagetool is not installed (https://github.com/AppImage/appimagetool/releases): "
+                         "put it on PATH or set APPIMAGETOOL")
+    with tempfile.TemporaryDirectory() as work:
+        appdir = Path(work) / f"{name}.AppDir"
+        shutil.copytree(folder, appdir / "usr/lib" / app_id, symlinks=True)
+        types = "".join(f"x-scheme-handler/{scheme};" for scheme in schemes)
+        # The entry the image shows; Safay writes the one the desktop uses, naming the image (src/platform/appimage).
+        (appdir / f"{app_id}.desktop").write_text(
+            f"[Desktop Entry]\nType=Application\nName={name}\nExec={executable} %u\nIcon={app_id}\n"
+            f"StartupWMClass={app_id}\nCategories=Utility;Security;\nTerminal=false\nMimeType={types}\n",
+            encoding="utf-8",
+        )
+        shutil.copy2(folder / f"{app_id}.png", appdir / f"{app_id}.png")
+        (appdir / ".DirIcon").symlink_to(f"{app_id}.png")
+        app_run = appdir / "AppRun"
+        app_run.write_text(
+            f'#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/lib/{app_id}/{executable}" "$@"\n',
+            encoding="utf-8",
+        )
+        app_run.chmod(0o755)
+        image.unlink(missing_ok=True)
+        made = subprocess.run(
+            [tool, "--no-appstream", str(appdir), str(image)],
+            capture_output=True,
+            text=True,
+            # ARCH names the runtime; APPIMAGE_EXTRACT_AND_RUN runs the tool (itself an image) without FUSE.
+            env={**os.environ, "ARCH": arch(), "APPIMAGE_EXTRACT_AND_RUN": "1"},
+        )
+        if made.returncode != 0:
+            raise SystemExit(f"error: appimagetool failed:\n{made.stdout}{made.stderr}")
+    return image
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--release", action="store_true", help="Developer ID build with Hardened Runtime (not notarized)")
@@ -252,7 +310,13 @@ def main() -> None:
     folder = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(system, system.lower())
     out = (args.out or root / "build" / folder / profile).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    exe = root / "target" / profile / ("safay.exe" if os.name == "nt" else "safay")
+    target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "target")
+    exe = (target if target.is_absolute() else root / target) / profile / ("safay.exe" if os.name == "nt" else "safay")
+    if system == "Linux" and args.release and (needed := glibc_needed(exe)) > GLIBC_BASELINE:
+        raise SystemExit(
+            f"error: the executable needs glibc {needed[0]}.{needed[1]}, newer than {GLIBC_BASELINE[0]}.{GLIBC_BASELINE[1]}: "
+            "build the Linux release with scripts/linux_build.py"
+        )
     if system == "Darwin":
         app = package_macos(metadata, exe, out, args.release)
         print(app)
@@ -278,6 +342,11 @@ def main() -> None:
         archive = out / f"{name}-{metadata['version']}-linux-{arch()}.tar.gz"
         with tarfile.open(archive, "w:gz") as output:
             output.add(folder, arcname=name)
+        image = archive.with_name(archive.name.removesuffix(".tar.gz") + ".AppImage")
+        if args.release or appimagetool():
+            print(appimage(folder, image, app_id, name, exe.name, [metadata["schemes"][0]]))
+        else:
+            print("note: appimagetool is not installed; no AppImage")
     elif system == "Windows":
         archive = out / f"{name}-{metadata['version']}-windows-{arch()}.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:

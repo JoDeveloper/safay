@@ -4,17 +4,17 @@
 
 - **Rust 1.100.0**, pinned in `rust-toolchain.toml` (the minimum supported version is 1.97).
 - **Python 3** for the scripts in `scripts/`.
-- macOS: Xcode Command Line Tools. Linux: GTK 4, WebKitGTK 6, GStreamer and clang development packages. On Ubuntu
+- macOS: Xcode Command Line Tools. Linux: GTK 4, GStreamer, D-Bus and clang development packages. On Ubuntu
   24.04:
 
   ```sh
-  sudo apt-get install libgtk-4-dev libwebkitgtk-6.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+  sudo apt-get install libgtk-4-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
     gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire libdbus-1-dev clang libclang-dev
   # Native UI tests under a virtual display:
   sudo apt-get install xvfb xauth at-spi2-core libxtst6 dbus-x11
   ```
 
-  On Arch Linux: `gtk4 webkitgtk-6.0 gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire dbus clang`.
+  On Arch Linux: `gtk4 gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire dbus clang`.
   Selecting a QR code on screen and the camera also need `xdg-desktop-portal` with a backend that has Screenshot (on
   Hyprland, `xdg-desktop-portal-hyprland` with `grim` and `slurp`); cloud backup needs a Secret Service (GNOME Keyring,
   KWallet).
@@ -116,6 +116,8 @@ Packages go to `build/` at the repository root (untracked), each system in a fol
 | `make package` | `build/macos/debug/Safay.app` | Development package (`com.gicek.safay.debug`) |
 | `make package-release` | `build/macos/release/Safay.app`, `Safay-<version>-macos-<arch>.zip` | Developer ID release package, not notarized: for testing on this Mac |
 | `make release` | `build/dist/` | Notarized app, zip and DMG, update archive and manifest: what is published |
+| `make package` (Linux) | `build/linux/debug/Safay/`, `Safay-<version>-linux-<arch>.tar.gz`, and `.AppImage` when `appimagetool` is installed | Development package (`com.gicek.safay.debug`) |
+| `python3 scripts/linux_build.py` (Linux) | `build/dist/Safay-<version>-linux-<arch>.tar.gz` and `.AppImage` | Release archive (also the update archive) and AppImage, built in an Ubuntu 24.04 container (Docker or Podman) |
 
 Development packages for phones and tablets go there too. Both start in the phone interface (`src/mobile`); Android is
 supported from Android 12, and the iOS one runs in the simulator and, signed for development, on a device. They are a
@@ -234,7 +236,10 @@ writes into `build/dist/`:
 - `Safay-<version>-macos.env`: version, build and SHA-256 of each file.
 
 On Linux and Windows, `python3 scripts/release.py` runs the tests and writes that system's release archive and
-`Safay-<version>-<os>.env` into `build/dist/`; a release removes only its own system's earlier outputs. The manifest
+`Safay-<version>-<os>.env` into `build/dist/`; a release removes only its own system's earlier outputs. The Linux
+release must not need a newer glibc than 2.39, so `python3 scripts/linux_build.py` runs `scripts/release.py` in an
+Ubuntu 24.04 container (`scripts/linux-build.Dockerfile`, with the pinned Rust and `appimagetool`); a release built on a
+newer system stops with an error. `--package` builds only the release package, into `build/linux/release/`. The manifest
 lists every platform's archive of the version found in `build/dist/`: copy the Linux and Windows archives there on the
 Mac before `make release` (or run `--manifest-only` afterwards), since the update-signing key stays on one machine. A
 system without the key writes no manifest and says so.

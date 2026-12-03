@@ -1,5 +1,6 @@
-//! Linux system services NSH does not offer: locking on logind's and the desktop's screen-lock notifications
-//! (unsupported sessions fail closed on focus loss), whether the desktop has a tray, handing a second launch to the
+//! Linux system services NSH does not offer: locking on logind's and the desktop's screen-lock notifications, on a
+//! switch to another user and on Hyprland's session lock (unsupported sessions fail closed on focus loss), input to the
+//! app's windows as activity for the auto-lock timer, whether the desktop has a tray, handing a second launch to the
 //! running Safay, and the windows' color-scheme class for their menus.
 use nsh_platform_linux::gtk4::{self as gtk, gio, glib, prelude::*};
 use safay_app::controller::Controller;
@@ -26,17 +27,33 @@ pub fn configure(controller: Arc<Controller>) {
                     )
                     .await
                     .is_ok();
-                for (interface, member) in [
-                    ("org.freedesktop.login1.Session", "Lock"),
-                    ("org.freedesktop.login1.Manager", "PrepareForSleep"),
-                    ("org.freedesktop.DBus.Properties", "PropertiesChanged"),
+                // This session's object: "auto" is the caller's session, or the user's graphical one when Safay was
+                // started outside a session (a systemd user unit). Unknown, every session's signals count (fail closed).
+                let session = bus
+                    .call_future(
+                        Some("org.freedesktop.login1"),
+                        "/org/freedesktop/login1",
+                        "org.freedesktop.login1.Manager",
+                        "GetSession",
+                        Some(&("auto",).to_variant()),
+                        Some(glib::VariantTy::new("(o)").expect("valid type")),
+                        gio::DBusCallFlags::NONE,
+                        2000,
+                    )
+                    .await
+                    .ok()
+                    .and_then(|reply| reply.child_value(0).str().map(str::to_owned));
+                for (interface, member, path) in [
+                    ("org.freedesktop.login1.Session", "Lock", session.as_deref()),
+                    ("org.freedesktop.login1.Manager", "PrepareForSleep", Some("/org/freedesktop/login1")),
+                    ("org.freedesktop.DBus.Properties", "PropertiesChanged", session.as_deref()),
                 ] {
                     let c = controller.clone();
                     keep(bus.subscribe_to_signal(
                         Some("org.freedesktop.login1"),
                         Some(interface),
                         Some(member),
-                        None,
+                        path,
                         None,
                         gio::DBusSignalFlags::NONE,
                         move |signal| {
@@ -47,7 +64,9 @@ pub fn configure(controller: Arc<Controller>) {
                                     .parameters
                                     .get::<(String, std::collections::HashMap<String, glib::Variant>, Vec<String>)>()
                                     .is_some_and(|(_, values, _)| {
-                                        values.get("LockedHint").and_then(|value| value.get::<bool>()).unwrap_or(false)
+                                        let value = |name: &str| values.get(name).and_then(|value| value.get::<bool>());
+                                        // Locked, or another session (a switch to another user) took the seat.
+                                        value("LockedHint") == Some(true) || value("Active") == Some(false)
                                     }),
                                 _ => false,
                             };
@@ -76,6 +95,10 @@ pub fn configure(controller: Arc<Controller>) {
                     ));
                 }
             }
+            // Hyprland's session lock (hyprlock, Quickshell's lock screen) tells neither logind nor a screensaver
+            // service.
+            let c = controller.clone();
+            super::hyprland::watch_session_lock(move || c.request_lock());
             if !reliable {
                 foreground_fallback(controller);
             }
@@ -98,6 +121,88 @@ fn foreground_fallback(controller: Arc<Controller>) {
         glib::ControlFlow::Continue
     });
 }
+/// Counts input delivered to the app's windows (keys, clicks, scrolling) as activity for the auto-lock timer, as
+/// macOS's local event monitor does. Each window gets a capture-phase observer that passes every event on unchanged; it
+/// sees no input outside the app.
+pub fn track_input(controller: Arc<Controller>) {
+    glib::MainContext::default().invoke(move || {
+        let Some(app) = gio::Application::default().and_then(|app| app.downcast::<gtk::Application>().ok()) else {
+            return;
+        };
+        let observe = move |window: &gtk::Window| {
+            let controller = controller.clone();
+            let events = gtk::EventControllerLegacy::new();
+            events.set_propagation_phase(gtk::PropagationPhase::Capture);
+            events.connect_event(move |_, event| {
+                use gtk::gdk::EventType;
+                if matches!(event.event_type(), EventType::KeyPress | EventType::ButtonPress | EventType::Scroll | EventType::TouchBegin) {
+                    controller.activity();
+                }
+                glib::Propagation::Proceed
+            });
+            window.add_controller(events);
+        };
+        for window in app.windows() {
+            observe(&window);
+        }
+        app.connect_window_added(move |_, window| observe(window));
+    });
+}
+
+/// Keeps the alert about to show above the window's dialogs. NSH shows an `AlertDialog` as an overlay (`nsh-overlay`) in
+/// the window's root view, and each batch raises the root's dialogs (`nsh_base::dialog`, Safay's sheets) back over it;
+/// only the surface's own root lifts its overlays again after that, so an alert asked for from a sheet in the main window
+/// showed under the sheet, unseen and out of reach. Each new overlay gets a frame callback that puts it back after any
+/// view raised over it, before the frame is drawn; it goes with the overlay. Call it as the alert is asked for: the
+/// overlay appears once NSH applies the request, which is looked for during a second. Recheck on each NSH upgrade
+/// (`nsh-platform-linux`'s `system::end_batch`).
+pub fn keep_alert_on_top() {
+    glib::MainContext::default().invoke(|| {
+        let mut tries = 0;
+        glib::timeout_add_local(Duration::from_millis(30), move || {
+            tries += 1;
+            if raise_new_overlays() || tries >= 40 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        });
+    });
+}
+/// Gives each overlay without one the frame callback of [`keep_alert_on_top`]; whether there was one.
+fn raise_new_overlays() -> bool {
+    const KEPT: &str = "safay-kept-on-top";
+    let Some(app) = gio::Application::default().and_then(|app| app.downcast::<gtk::Application>().ok()) else {
+        return false;
+    };
+    let mut found = false;
+    let mut pending: Vec<gtk::Widget> = app.windows().into_iter().map(|w| w.upcast()).collect();
+    while let Some(widget) = pending.pop() {
+        if widget.has_css_class("nsh-overlay") {
+            if !widget.has_css_class(KEPT) {
+                widget.add_css_class(KEPT);
+                widget.add_tick_callback(|overlay, _| {
+                    if let Some(parent) = overlay.parent() {
+                        let mut next = overlay.next_sibling();
+                        while let Some(sibling) = next {
+                            if !sibling.has_css_class("nsh-overlay") {
+                                overlay.insert_before(&parent, None::<&gtk::Widget>);
+                                break;
+                            }
+                            next = sibling.next_sibling();
+                        }
+                    }
+                    glib::ControlFlow::Continue
+                });
+                found = true;
+            }
+            continue;
+        }
+        let mut child = widget.first_child();
+        while let Some(c) = child {
+            child = c.next_sibling();
+            pending.push(c);
+        }
+    }
+    found
+}
+
 /// Whether a name on the session bus has an owner (a running service or app).
 fn bus_name_owned(name: &str) -> bool {
     let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else { return false };

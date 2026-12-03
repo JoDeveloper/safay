@@ -76,13 +76,18 @@ fn main() -> impl std::process::Termination {
         }
     };
     safay::platform::install_network(preview);
-    // Linux: "Start in Tray" makes the main window start hidden, with only the tray icon, read before the window is made
-    // so it never flashes (macOS hides it once the preferences load, `desktop::apply`).
+    // Linux, Windows: "Start in Tray" makes the main window start hidden, with only the tray icon, read before the window
+    // is made so it never flashes (macOS hides it once the preferences load, `desktop::apply`).
     #[cfg(target_os = "linux")]
     let start_hidden = controller.run(controller.epoch(), |s| Ok(s.preferences())).is_ok_and(|p| p.background_launch && p.tray_icon)
         && safay::platform::linux::has_tray();
     #[cfg(target_os = "windows")]
     let start_hidden = controller.run(controller.epoch(), |s| Ok(s.preferences())).is_ok_and(|p| p.background_launch && p.tray_icon);
+    // From an AppImage, the desktop entry starts the image: the runner would write it for the image's temporary mount.
+    #[cfg(target_os = "linux")]
+    if !preview {
+        safay::platform::appimage::register(safay::platform::APP_ID, "Safay", &safay::platform::url_schemes());
+    }
     // AppKit's traffic-light size, read here on the main thread for the title bar the engine thread sets up.
     #[cfg(target_os = "macos")]
     safay::platform::macos::traffic_light_height();

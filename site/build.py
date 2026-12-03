@@ -193,6 +193,8 @@ def build() -> None:
         shutil.copy(ROOT / "assets" / "fonts" / name, fonts / name)
     shutil.move(assets / "favicon.png", DIST / "favicon.png")
     shutil.copy(SITE / "src" / "_headers", DIST / "_headers")
+    # The Linux install script, at https://safay.gicek.com/install.sh (README).
+    shutil.copy(ROOT / "scripts" / "install.sh", DIST / "install.sh")
     shutil.copy(SITE / "wrangler.toml", DIST.parent / "wrangler.toml")
     print(f"Built {DIST.relative_to(ROOT)} (Safay {ver})")
 

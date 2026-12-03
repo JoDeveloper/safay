@@ -184,6 +184,37 @@ fn watch_reloads() {
     });
 }
 
+/// Calls `on_lock` each time Hyprland's session becomes locked (an ext-session-lock client such as hyprlock or
+/// Quickshell's lock screen took the screens). Hyprland tells no event for it, so its `locked` request is asked every
+/// second on a thread of its own. Started once; outside Hyprland nothing happens.
+pub fn watch_session_lock(on_lock: impl Fn() + Send + 'static) {
+    static WATCHING: OnceLock<()> = OnceLock::new();
+    let Some(socket) = socket() else { return };
+    let mut on_lock = Some(on_lock);
+    WATCHING.get_or_init(|| {
+        let Some(on_lock) = on_lock.take() else { return };
+        std::thread::spawn(move || {
+            let mut was = false;
+            loop {
+                // Stops once the socket is gone, or with a Hyprland that has no `locked` request; a busy one that
+                // misses an answer is asked again.
+                let locked = match request(&socket, "locked").as_deref().map(str::trim) {
+                    Some("true") => true,
+                    Some("false") => false,
+                    Some(_) => return,
+                    None if !socket.exists() => return,
+                    None => was,
+                };
+                if locked && !was {
+                    on_lock();
+                }
+                was = locked;
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+    });
+}
+
 /// While `on`, a click outside the window titled `title` (the tray panel) closes it, as a click anywhere else closes a
 /// menu bar panel on macOS: a click on the bare desktop moves no focus, so no blur would. The bind consumes nothing (the
 /// click still reaches what is under it), checks the pointer against the panel and asks the panel to close. It is made

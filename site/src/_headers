@@ -6,5 +6,9 @@
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'
   X-Frame-Options: DENY
 
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
+
 /assets/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800

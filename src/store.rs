@@ -1780,7 +1780,7 @@ impl Store {
         // loads each time it opens), not on every change; its own switch reads it again after changing it.
         if previous.is_none() && crate::hosted() && self.surface != Surface::Panel && platform::supports::LOGIN_ITEM {
             self.task(async move {
-                let enabled = nsh_core::element::desktop::launch_at_login().await;
+                let enabled = platform::launch_at_login().await;
                 self.login_item.set(Some(enabled));
             });
         }

@@ -116,7 +116,13 @@ impl Alert {
                 (Role::Destructive, false) => dialog.destructive(a.id, a.label.clone()),
             };
         }
-        let answer = dialog.show().await.ok()?.action?;
+        let answer = dialog.show();
+        // Linux: an alert asked for from a sheet would show under it.
+        #[cfg(target_os = "linux")]
+        if crate::hosted() {
+            crate::platform::linux::keep_alert_on_top();
+        }
+        let answer = answer.await.ok()?.action?;
         ids.into_iter().find(|id| *id == answer.as_ref())
     }
 }
