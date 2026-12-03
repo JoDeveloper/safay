@@ -221,5 +221,8 @@ clean: ## Delete packages and NSH's generated output; keeps compiled dependencie
 	rm -rf build .nsh/out .nsh/test
 	find scripts -name __pycache__ -type d -prune -exec rm -rf {} +
 
-clean-all: clean ## Also cargo clean (the next build recompiles every dependency); the NSH CLI stays
+# Everything under .nsh is the CLI's output for this host except the NSH checkout, which is kept so the next build needs no fetch.
+clean-all: clean ## Also cargo clean, the rest of .nsh (NSH CLI included) and the extension's node_modules; the next build rebuilds them
 	$(CARGO) clean
+	@if [ -d .nsh ]; then find .nsh -mindepth 1 -maxdepth 1 ! -name toolchain -exec rm -rf {} +; fi
+	rm -rf .nsh/toolchain/source/target integrations/raycast/node_modules
