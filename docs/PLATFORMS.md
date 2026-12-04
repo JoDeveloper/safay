@@ -150,7 +150,8 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 - Installing: `curl -fsSL https://safay.gicek.com/install.sh | sh` (`scripts/install.sh`) reads the latest release's
   update manifest, checks the archive against its SHA-256 and unpacks it to `~/.local/opt/Safay`, with a link in
   `~/.local/bin` and a desktop entry; `sh -s -- --uninstall` removes them and keeps the vault. It refuses while Safay
-  runs.
+  runs, and replaces or removes a folder only when it holds Safay's executable and icon. The script starts only once
+  it has been read to its end, so a download cut short runs nothing.
 - Packages: a `.tar.gz` of the app's folder and an AppImage of the same folder, x86-64. Both run on the system's
   glibc (2.39 or newer), GTK 4 (4.14 or newer) and GStreamer: Ubuntu 24.04, Debian 13, Fedora 40, openSUSE Tumbleweed,
   Arch Linux and newer. GTK also needs OpenGL ES (`libGLESv2.so.2`), which Fedora's `gtk4` leaves out

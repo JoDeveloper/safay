@@ -238,11 +238,11 @@ writes into `build/dist/`:
 On Linux and Windows, `python3 scripts/release.py` runs the tests and writes that system's release archive and
 `Safay-<version>-<os>.env` into `build/dist/`; a release removes only its own system's earlier outputs. The Linux
 release must not need a newer glibc than 2.39, so `python3 scripts/linux_build.py` runs `scripts/release.py` in an
-Ubuntu 24.04 container (`scripts/linux-build.Dockerfile`, with the pinned Rust and `appimagetool`); a release built on a
-newer system stops with an error. `--package` builds only the release package, into `build/linux/release/`. The manifest
-lists every platform's archive of the version found in `build/dist/`: copy the Linux and Windows archives there on the
-Mac before `make release` (or run `--manifest-only` afterwards), since the update-signing key stays on one machine. A
-system without the key writes no manifest and says so.
+Ubuntu 24.04 container (`scripts/linux-build.Dockerfile`, with the pinned Rust and the machine's `appimagetool`, x86-64
+or ARM64); a release built on a newer system stops with an error. `--package` builds only the release package, into
+`build/linux/release/`. The manifest lists every platform's archive of the version found in `build/dist/`: copy the
+Linux and Windows archives there on the Mac before `make release` (or run `--manifest-only` afterwards), since the
+update-signing key stays on one machine. A system without the key writes no manifest and says so.
 
 The update notes follow the app's language. Each version's notes are its `CHANGELOG.md` section, translated item for
 item in `locales/release-notes/zh-Hans.md` and `zh-Hant.md` under the same `## [<version>]` heading; `make release`

@@ -328,7 +328,8 @@ def main() -> None:
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir()
-    shutil.copytree(root / "assets", folder / "assets/@safay", dirs_exist_ok=True)
+    # Finder's folder files (`.DS_Store`) stay out: the folder is what users unpack and the updater installs.
+    shutil.copytree(root / "assets", folder / "assets/@safay", dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copy2(exe, folder / exe.name)
     for file in ["LICENSE", "THIRD_PARTY_NOTICES.md"]:
         shutil.copy2(root / file, folder / file)
