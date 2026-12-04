@@ -65,7 +65,9 @@ objc2-core-video = { version = "=0.3.2", default-features = false, features = ["
 # The device's offset from UTC (src/platform/local_time.rs).
 time = { version = "=0.3.55", features = ["local-offset"] }
 keyring = { version = "=3.6.3", default-features = false, features = ["windows-native"] }
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Controls", "Win32_System_RemoteDesktop", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Controls", "Win32_System_RemoteDesktop", "Win32_System_LibraryLoader"] }
+# The camera (Media Foundation). The same crate NSH uses; only the camera's features are turned on here.
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com"] }
 nsh-platform-windows = { git = "https://github.com/longbridge/nsh", branch = "main", default-features = false, features = ["svg"] }
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
@@ -117,10 +119,6 @@ futures-executor = "=0.3.34"
 keyring = { version = "=3.6.3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 gstreamer = "=0.25.4"
 gstreamer-app = "=0.25.2"
-
-[build-dependencies]
-# The Windows executable's icon resource, made from nsh.json's PNG (build.rs).
-image = { version = "=0.25.10", default-features = false, features = ["png"] }
 
 [dev-dependencies]
 ed25519-dalek = "=2.2.0"

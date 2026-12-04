@@ -55,7 +55,7 @@ pub fn main_window(controller: Arc<Controller>, fixture: bool) -> impl IntoEleme
 pub fn main_content(controller: Arc<Controller>, fixture: bool) -> impl IntoElement {
     MAIN.with(|main| main.replace(Some(current_window())));
     // What the desktop integration asks of the main window (its smallest size, what its close button does).
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     crate::desktop::main_opened();
     let s = Store::new(controller, fixture, Surface::Main);
     effect(move || untracked(|| s.start()));
@@ -117,7 +117,7 @@ pub fn main_content(controller: Arc<Controller>, fixture: bool) -> impl IntoElem
     on_key("mod+,", move |_| open_settings(s));
     // Requests from the Settings window, the tray panel or a global shortcut; only a sheet kind crosses stores.
     set_interval(std::time::Duration::from_millis(200), move || {
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         if let Some(from_shortcut) = crate::platform::take_capture_request() {
             s.capture_and_import(from_shortcut);
         }
@@ -135,7 +135,7 @@ pub fn main_content(controller: Arc<Controller>, fixture: bool) -> impl IntoElem
             s.launcher_copy_request(id);
         }
         s.launcher_copy_after_unlock();
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         s.capture_after_unlock();
         if let Some(sheet) = crate::platform::take_request()
             && (s.unlocked() || sheet == Sheet::Settings)
@@ -304,6 +304,12 @@ fn sidebar_column(s: Store) -> impl IntoElement {
         )
 }
 
+/// The Windows title-bar mark: the same rounded plate as the taskbar icon (`scripts/windows_icons.py`), at the title
+/// row's size.
+fn windows_mark() -> impl IntoElement {
+    image(asset!("windows/mark.png")).size(px(20.0))
+}
+
 /// macOS: the traffic lights live here. Windows: the app's icon and name. Linux: a header bar title.
 fn sidebar_header(s: Store) -> impl IntoElement {
     // The toggle centers on the traffic lights: the title-bar row's center, inside the inset panel.
@@ -317,14 +323,7 @@ fn sidebar_header(s: Store) -> impl IntoElement {
         .pr(px(8.0))
         .child(when(
             || look() == Look::Windows,
-            || {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(crate::components::app_icon(16.0))
-                    .child(text("Safay").text_size(px(12.0)))
-            },
+            || view().flex_row().items_center().gap(px(10.0)).child(windows_mark()).child(text("Safay").text_size(px(12.0))),
         ))
         .child(when(|| look() == Look::Linux, || text("Safay").text_size(px(13.0)).font_weight(FontWeight::BOLD)))
         .child(spacer())

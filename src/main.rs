@@ -10,6 +10,8 @@ use safay_app::{controller::Controller, session::SystemClock, storage::DiskRepos
 use std::sync::Arc;
 
 fn main() -> impl std::process::Termination {
+    #[cfg(target_os = "windows")]
+    safay::platform::windows::require_version();
     let args: Vec<_> = std::env::args().skip(1).collect();
     let preview = cfg!(debug_assertions) && args == ["--preview"];
     // Development check of the signed bundle's CloudKit access: no vault is opened, only the account state and whether a
@@ -79,6 +81,8 @@ fn main() -> impl std::process::Termination {
     #[cfg(target_os = "linux")]
     let start_hidden = controller.run(controller.epoch(), |s| Ok(s.preferences())).is_ok_and(|p| p.background_launch && p.tray_icon)
         && safay::platform::linux::has_tray();
+    #[cfg(target_os = "windows")]
+    let start_hidden = controller.run(controller.epoch(), |s| Ok(s.preferences())).is_ok_and(|p| p.background_launch && p.tray_icon);
     // AppKit's traffic-light size, read here on the main thread for the title bar the engine thread sets up.
     #[cfg(target_os = "macos")]
     safay::platform::macos::traffic_light_height();
@@ -110,7 +114,7 @@ fn main() -> impl std::process::Termination {
                 .url_schemes(safay::platform::url_schemes())
                 .tokens(theme.into_tokens())
                 .capabilities(safay::platform::capabilities());
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             let root = if start_hidden {
                 let mut window = nsh_core::desktop::MainWindowOptions::default();
                 window.default_visible = Some(false);
@@ -134,7 +138,7 @@ fn main() -> impl std::process::Termination {
             schemes: safay::platform::url_schemes(),
             // Launching Safay again (the launcher, the autostart entry) reaches the running one, which brings its main
             // window back even from the tray (`desktop::install`).
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             single_instance: true,
             login_item: true,
             cache: native::CacheOptions::off(),

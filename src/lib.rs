@@ -13,6 +13,10 @@ mod desktop;
 #[cfg(target_os = "linux")]
 #[path = "desktop_linux.rs"]
 mod desktop;
+// The tray icon and its quick panel on Windows.
+#[cfg(target_os = "windows")]
+#[path = "desktop_windows.rs"]
+mod desktop;
 mod i18n;
 mod icons;
 #[cfg(any(debug_assertions, target_os = "android", target_os = "ios"))]
@@ -25,7 +29,7 @@ mod mobile;
 mod pages;
 pub mod platform;
 mod reorder;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 mod scan;
 mod shell;
 mod store;
@@ -95,6 +99,8 @@ pub fn App() -> impl IntoElement {
             }
             desktop::install(controller.clone(), *preview);
         }
+        #[cfg(target_os = "windows")]
+        desktop::install(controller.clone(), *preview);
         // Debug builds: `SAFAY_MOBILE=1` shows the phone interface in the desktop's window; `SAFAY_MOBILE=<w>x<h>` at
         // that size (a tablet's: `1180x820`).
         #[cfg(debug_assertions)]
@@ -221,7 +227,7 @@ fn quick_shell(controller: Arc<Controller>, fixture: bool) -> impl IntoElement {
 /// The menu bar panel's window content (`desktop::toggle_panel`), made each time the panel opens: the search and the
 /// highlight start empty and the keyboard goes to the search field. The window follows this view's height, in the
 /// same frame as the content changes (the account list is virtualized); the lock screen is 430 pt.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 pub(crate) fn panel_window(controller: Arc<Controller>, preview: bool) -> impl IntoElement {
     let s = Store::new(controller, preview, Surface::Panel);
     effect(move || untracked(|| s.start()));
@@ -230,12 +236,14 @@ pub(crate) fn panel_window(controller: Arc<Controller>, preview: bool) -> impl I
     let window = nsh_core::element::desktop::current_window();
     // Linux closes the panel on its own blur, which its menus leave alone (`desktop::panel_blurred`); the handler goes
     // with this content.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     window.on_focus_change(|focused| {
         if !focused {
             desktop::panel_blurred();
         }
     });
+    #[cfg(target_os = "windows")]
+    desktop::panel_opened(window.clone());
     let asked = std::cell::Cell::new(false);
     effect(move || {
         if window.state().is_some() && !asked.replace(true) {
@@ -263,16 +271,23 @@ pub(crate) fn panel_window(controller: Arc<Controller>, preview: bool) -> impl I
     // (AppKit's 0.25 s alpha animation), at once with reduced motion.
     let shown = signal(reduce_motion());
     set_timeout(std::time::Duration::from_millis(16), move || shown.set(true));
-    view()
+    #[cfg(not(target_os = "windows"))]
+    let radius = desktop::PANEL_RADIUS;
+    #[cfg(target_os = "windows")]
+    let radius = desktop::panel_radius();
+    let panel = view()
         .opacity(move || if shown.get() { 1.0_f32 } else { 0.0 })
         .transition_opacity()
         .duration(250.0)
         .ease_out()
         .w(px(desktop::PANEL_WIDTH))
         .h(height)
-        .rounded(px(desktop::PANEL_RADIUS))
-        .overflow_hidden()
-        .child(surface_root(s, pages::quick::page(s)))
+        .rounded(px(radius))
+        .overflow_hidden();
+    // Windows draws no edge around a popup: a hairline keeps the panel apart from what is behind it.
+    #[cfg(target_os = "windows")]
+    let panel = panel.border_1().border_color(move || crate::components::tok("separator"));
+    panel.child(surface_root(s, pages::quick::page(s)))
 }
 
 /// The macOS Settings window's content (`desktop::open_settings`), with a store of its own.

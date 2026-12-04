@@ -65,11 +65,18 @@ async fn run(language: Language, known: Known) -> Result<Option<Vec<u8>>, Error>
         .map(|d| Rect { x: d.bounds.origin.x.0, y: d.bounds.origin.y.0, w: d.bounds.size.width.0, h: d.bounds.size.height.0 })
         .collect();
     if bounds.is_empty() {
+        // Windows has no system crosshair to fall back to: an empty display list is a failure, not a cancel.
+        #[cfg(target_os = "windows")]
+        return Err(Error::Storage);
+        #[cfg(target_os = "macos")]
         return screen_capture::capture().await;
     }
     let pictured = bounds.clone();
     let shots = blocking(move || screen_capture::snapshot(&pictured)).await.map_err(|_| Error::Storage)??;
     if shots.iter().all(Option::is_none) {
+        #[cfg(target_os = "windows")]
+        return Err(Error::Storage);
+        #[cfg(target_os = "macos")]
         return screen_capture::capture().await;
     }
     let shots: Arc<Vec<Option<Shot>>> = Arc::new(shots);
@@ -114,6 +121,9 @@ async fn run(language: Language, known: Known) -> Result<Option<Vec<u8>>, Error>
         }
     });
     if windows.is_empty() {
+        #[cfg(target_os = "windows")]
+        return Err(Error::Storage);
+        #[cfg(target_os = "macos")]
         return screen_capture::capture().await;
     }
     // A panel of an app in the background never gets keys: the app in front keeps the keyboard. So Esc is Safay's
@@ -144,11 +154,20 @@ async fn run(language: Language, known: Known) -> Result<Option<Vec<u8>>, Error>
 
 /// The display under the pointer (the first when unknown): it shows the instructions and takes the keyboard.
 fn pointer_display(bounds: &[Rect]) -> usize {
-    let Some((x, y)) = crate::platform::macos::pointer() else { return 0 };
+    pointer(bounds).and_then(|(x, y)| bounds.iter().position(|b| b.contains(x, y))).unwrap_or(0)
+}
+
+/// The pointer in NSH's screen points.
+#[cfg(target_os = "macos")]
+fn pointer(_: &[Rect]) -> Option<(f32, f32)> {
+    let (x, y) = crate::platform::macos::pointer()?;
     // AppKit's screen coordinates start at the primary display's bottom left; NSH's at its top left.
     let primary = displays().into_iter().find(|d| d.primary).map(|d| d.bounds.size.height.0).unwrap_or(0.0);
-    let (x, y) = (x as f32, primary - y as f32);
-    bounds.iter().position(|b| b.contains(x, y)).unwrap_or(0)
+    Some((x as f32, primary - y as f32))
+}
+#[cfg(target_os = "windows")]
+fn pointer(bounds: &[Rect]) -> Option<(f32, f32)> {
+    crate::platform::screen_capture::pointer(bounds)
 }
 
 /// The outline around a found code.

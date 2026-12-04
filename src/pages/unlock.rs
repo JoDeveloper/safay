@@ -31,7 +31,11 @@ pub fn unlock_form(s: Store, panel: bool) -> impl IntoElement {
             view().items_center().gap(px(6.0)).child(heading(move || s.label("Safay is locked"), if panel { 14.0 } else { 20.0 })).child(
                 text(move || {
                     s.label(if s.touch_id_ready() {
-                        "Use Touch ID or enter your master password to unlock"
+                        if cfg!(windows) {
+                            "Use Windows Hello or enter your master password to unlock"
+                        } else {
+                            "Use Touch ID or enter your master password to unlock"
+                        }
                     } else {
                         "Enter your master password to unlock"
                     })
@@ -102,7 +106,9 @@ fn touch_id_button(s: Store, panel: bool) -> impl IntoElement {
         .bottom(px(offset))
         .child(
             button()
-                .accessibility_label(move || Some(s.label("Unlock with Touch ID")))
+                .accessibility_label(move || {
+                    Some(s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }))
+                })
                 .disabled(move || s.busy.get())
                 .size(px(size))
                 .rounded_full()
@@ -193,7 +199,9 @@ fn touch_id_in_place(s: Store, size: f32) -> impl IntoElement {
                 .text_color(move || tok("touchid"))
                 .hover(|st| st.scale(1.08))
                 .active(|st| st.scale(0.96))
-                .accessibility_label(move || Some(s.label("Unlock with Touch ID")))
+                .accessibility_label(move || {
+                    Some(s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }))
+                })
                 .on_press(move || {
                     if let Some(view) = mounted.get_untracked().filter(|_| active.get_untracked() && !waiting.get_untracked()) {
                         s.status.set(None);
@@ -242,7 +250,7 @@ fn capsule_password(s: Store, width: f32) -> impl IntoElement {
             .on_submit(move |_: &str| s.unlock())
             // In the menu bar panel, Escape closes it at once (the field takes Escape before the window sees it).
             .on_key_press(move |key: &str| {
-                #[cfg(any(target_os = "macos", target_os = "linux"))]
+                #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                 if key == "Escape" && s.surface == crate::store::Surface::Panel {
                     crate::desktop::close_panel();
                 }
@@ -730,20 +738,26 @@ pub fn touch_id_toggle(s: Store) -> impl IntoElement {
                 .child(crate::icons::touch_id_glyph(26.0)),
         )
         .child(
-            view().flex_1().gap(px(2.0)).child(heading(move || s.label("Unlock with Touch ID"), 13.5)).child(
-                text(move || {
-                    s.label(if available() {
-                        "You can always unlock with your master password."
-                    } else {
-                        "Touch ID is unavailable or not enrolled on this Mac."
+            view()
+                .flex_1()
+                .gap(px(2.0))
+                .child(heading(move || s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }), 13.5))
+                .child(
+                    text(move || {
+                        s.label(if available() {
+                            "You can always unlock with your master password."
+                        } else if cfg!(windows) {
+                            "Windows Hello is unavailable or not set up."
+                        } else {
+                            "Touch ID is unavailable or not enrolled on this Mac."
+                        })
                     })
-                })
-                .text_size(px(12.0))
-                .text_color(move || theme().muted_foreground),
-            ),
+                    .text_size(px(12.0))
+                    .text_color(move || theme().muted_foreground),
+                ),
         )
         .child(switch_control(
-            move || s.label("Unlock with Touch ID"),
+            move || s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }),
             move || available() && s.preferences.get().touch_id,
             move || !available() || s.busy.get(),
             move |v| s.set_touch_id(v),

@@ -86,55 +86,30 @@ fn nsh_revision() {
 /// Windows (MSVC): the app's icon as the executable's first icon group (`RT_GROUP_ICON` 1), which NSH's window class
 /// loads (`LoadIconW(hinstance, 1)`) and Explorer, the taskbar and shortcuts show. NSH's own packager writes the same
 /// resource into its runner; Safay builds its executable with cargo, so the icon is linked in as a compiled resource
-/// file (`.res`), which the MSVC linker takes directly. Images as NSH makes them: 32-bit DIBs from 16 to 64 pixels and a
-/// 256-pixel PNG.
+/// file (`.res`), which the MSVC linker takes directly. Its images come from `assets/windows/icon.ico`
+/// (`scripts/windows_icons.py`), each an `RT_ICON` 1, 2, ...
 fn windows_icon() {
-    let icon = "assets/icon.png";
-    println!("cargo:rerun-if-changed={icon}");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;
     }
-    use image::imageops::FilterType;
+    let icon = "assets/windows/icon.ico";
+    println!("cargo:rerun-if-changed={icon}");
     const RT_ICON: u16 = 3;
     const RT_GROUP_ICON: u16 = 14;
-    let source = image::open(icon).expect("app icon");
-    let mut images: Vec<(u32, Vec<u8>)> = Vec::new();
-    for size in [16, 20, 24, 32, 40, 48, 64] {
-        let rgba = source.resize_exact(size, size, FilterType::Lanczos3).into_rgba8();
-        // BITMAPINFOHEADER of twice the height (image and mask), BGRA rows bottom up, then an all-zero 1-bit mask.
-        let mask_row = size.div_ceil(32) * 4;
-        let mut dib = Vec::new();
-        dib.extend_from_slice(&40u32.to_le_bytes());
-        dib.extend_from_slice(&(size as i32).to_le_bytes());
-        dib.extend_from_slice(&(size as i32 * 2).to_le_bytes());
-        dib.extend_from_slice(&1u16.to_le_bytes());
-        dib.extend_from_slice(&32u16.to_le_bytes());
-        dib.extend_from_slice(&[0; 24]);
-        for y in (0..size).rev() {
-            for x in 0..size {
-                let [r, g, b, a] = rgba.get_pixel(x, y).0;
-                dib.extend_from_slice(&[b, g, r, a]);
-            }
-        }
-        dib.resize(dib.len() + (mask_row * size) as usize, 0);
-        images.push((size, dib));
-    }
-    let mut png = Vec::new();
-    source
-        .resize_exact(256, 256, FilterType::Lanczos3)
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .expect("encode the icon");
-    images.push((256, png));
-    // GRPICONDIR and one GRPICONDIRENTRY per image; the images are RT_ICON 1, 2, ...
-    let mut group = Vec::new();
-    group.extend_from_slice(&[0, 0, 1, 0]);
-    group.extend_from_slice(&(images.len() as u16).to_le_bytes());
-    for (index, (size, data)) in images.iter().enumerate() {
-        let side = if *size >= 256 { 0 } else { *size as u8 };
-        group.extend_from_slice(&[side, side, 0, 0]);
-        group.extend_from_slice(&1u16.to_le_bytes());
-        group.extend_from_slice(&32u16.to_le_bytes());
-        group.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    let file = fs::read(icon).expect("assets/windows/icon.ico (scripts/windows_icons.py)");
+    let u16_at = |at: usize| u16::from_le_bytes([file[at], file[at + 1]]);
+    let u32_at = |at: usize| u32::from_le_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]);
+    assert!(file.len() >= 6 && u16_at(0) == 0 && u16_at(2) == 1, "{icon} is not an icon file");
+    let count = usize::from(u16_at(4));
+    // ICONDIR, then a 16-byte ICONDIRENTRY per image: its first 12 bytes are a GRPICONDIRENTRY's, whose last field is
+    // the image's resource id where the file has its offset.
+    let mut group = file[..6].to_vec();
+    let mut images = Vec::with_capacity(count);
+    for index in 0..count {
+        let at = 6 + index * 16;
+        let (size, offset) = (u32_at(at + 8) as usize, u32_at(at + 12) as usize);
+        images.push(&file[offset..offset + size]);
+        group.extend_from_slice(&file[at..at + 12]);
         group.extend_from_slice(&(index as u16 + 1).to_le_bytes());
     }
     // A .res file: an empty entry, then each resource's header (numeric type and name: 32 bytes) and its data, each
@@ -155,7 +130,7 @@ fn windows_icon() {
     }
     let mut res = vec![0, 0, 0, 0, 0x20, 0, 0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff, 0, 0];
     res.resize(32, 0);
-    for (index, (_, data)) in images.iter().enumerate() {
+    for (index, data) in images.iter().enumerate() {
         entry(&mut res, RT_ICON, index as u16 + 1, 0x1010, data);
     }
     entry(&mut res, RT_GROUP_ICON, 1, 0x1030, &group);
@@ -163,10 +138,49 @@ fn windows_icon() {
     fs::write(&path, res).expect("write the icon resource");
     println!("cargo:rustc-link-arg-bins={}", path.display());
 }
+
+/// Windows 10 is the oldest system the loader will start (`/SUBSYSTEM:WINDOWS,10.0`). Version 1809 is checked at
+/// startup. The manifest names Windows 10 and 11 as supported, and turns on per-monitor DPI and long paths; it does
+/// not ask for a newer system. NSH's Win32 backend needs 1809.
+fn windows_target() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
+        return;
+    }
+    let manifest = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="com.gicek.safay" version="1.0.0.0" processorArchitecture="*"/>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+      <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>
+      <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+    </windowsSettings>
+  </application>
+</assembly>
+"#;
+    let path = Path::new(&env::var_os("OUT_DIR").expect("Cargo output")).join("safay.manifest");
+    fs::write(&path, manifest).expect("write the application manifest");
+    println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:WINDOWS,10.0");
+    println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
+    println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}", path.display());
+}
 fn main() {
     nsh_revision();
     cloud_keys();
     windows_icon();
+    windows_target();
     println!("cargo:rerun-if-changed=assets");
     let staged = std::path::PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output")).join("assets/@safay");
     copy_tree(Path::new("assets"), &staged);

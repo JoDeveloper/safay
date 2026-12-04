@@ -203,15 +203,15 @@ pub fn show_menu(s: Store, items: Vec<nsh_core::element::desktop::MenuItem>, at:
         None => nsh_core::element::desktop::popup_menu(items),
     };
     // Linux: the tray panel stays open while its menu has the keyboard (`desktop::menu_open`).
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let panel = s.surface == crate::store::Surface::Panel;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     if panel {
         crate::desktop::menu_open(true);
     }
     s.task(async move {
         let _ = answer.await;
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if panel {
             crate::desktop::menu_open(false);
         }

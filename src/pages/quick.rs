@@ -15,7 +15,7 @@ pub fn page(s: Store) -> impl IntoElement {
 fn content(s: Store) -> impl IntoElement {
     // The screenshot button pressed while locked: the panel unlocks first, then the capture starts.
     let capture_after_unlock = signal(false);
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     effect(move || {
         if s.unlocked() && capture_after_unlock.get() {
             capture_after_unlock.set(false);
@@ -50,7 +50,7 @@ fn content(s: Store) -> impl IntoElement {
         .child(when(move || s.projection.with(|p| p.exists), move || footer(s, capture_after_unlock)))
 }
 /// The panel closes while the user selects; the main window runs the capture and reports the result on the desktop.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 fn start_capture() {
     crate::desktop::close_panel();
     crate::platform::request_capture();
@@ -154,7 +154,7 @@ fn unlocked(s: Store) -> impl IntoElement {
                             })
                             // Escape leaves the search field before the window sees it: the panel closes at once.
                             .on_key_press(|key: &str| {
-                                #[cfg(any(target_os = "macos", target_os = "linux"))]
+                                #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                                 if key == "Escape" {
                                     crate::desktop::close_panel();
                                 }
@@ -366,7 +366,7 @@ fn footer(s: Store, capture_after_unlock: Signal<bool>) -> impl IntoElement {
                 // waits for a finger on macOS, else the password field), and the capture starts once it is unlocked.
                 footer_button(move || s.label("Add account via screenshot"))
                     .on_press(move || {
-                        #[cfg(any(target_os = "macos", target_os = "linux"))]
+                        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                         {
                             if s.unlocked() {
                                 start_capture();

@@ -33,7 +33,7 @@ fn settings_dialog(s: Store) -> impl IntoElement {
     let cancel = move || {
         if s.recording.get().is_some() {
             s.recording.set(None);
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             crate::desktop::pause_shortcuts(false);
         } else {
             s.close_sheet()
@@ -576,7 +576,7 @@ fn scan_panel(s: Store) -> impl IntoElement {
                     })
                     .on_press(move || {
                         source.set(Some(Source::Screen));
-                        #[cfg(any(target_os = "macos", target_os = "linux"))]
+                        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                         s.capture_screen();
                     })
                     .into_element()
@@ -698,9 +698,9 @@ fn camera_view(
     let layers = [signal(None::<String>), signal(None::<String>)];
     let shown = signal(0_usize);
     let ready = signal(false);
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     let _ = (camera_failed, migration);
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     {
         crate::platform::camera::start();
         cleanup(crate::platform::camera::stop);
@@ -791,10 +791,10 @@ fn camera_view(
 fn screen_ready() -> bool {
     #[cfg(target_os = "macos")]
     return crate::platform::screen_capture::has_permission();
-    // Linux: the portal asks for any permission itself, while the screenshot is taken.
-    #[cfg(target_os = "linux")]
+    // Linux: the portal asks for any permission itself, while the screenshot is taken. Windows reads its own session.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     return true;
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     false
 }
 fn source_card(

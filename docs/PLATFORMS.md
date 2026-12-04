@@ -4,27 +4,28 @@ macOS is the primary platform. Android has a phone interface of its own (`src/mo
 supported from Android 12. iOS and iPadOS share that interface in the system's look and are released on the
 [App Store](https://apps.apple.com/app/id6840362118) for iOS 15 or later. Windows and Linux share every page and the whole core, but CI does not build
 them yet.
-Windows has not been run end to end; Linux has, on one system (see [Linux details](#linux-details)). The parts below
-marked *coded* are written and untested on a real system. The interface shows a capability only where
+Windows has run from development builds on Windows 11 (the rows marked yes), not yet on Windows 10 or from a release
+package; Linux has run end to end on one system (see [Linux details](#linux-details)). The parts below marked *coded* are written and untested
+on a real system. The interface shows a capability only where
 `platform::supports` (in `src/platform/mod.rs`) says the platform has it.
 
 ## Capabilities
 
 | Capability | macOS | Windows | Linux | Android | iOS |
 |---|---|---|---|---|---|
-| Vault, accounts, categories, codes, import and export | Yes | Coded | Coded | Yes (exports go to the share sheet) | Yes (exports go to the share sheet) |
+| Vault, accounts, categories, codes, import and export | Yes | Yes | Coded | Yes (exports go to the share sheet) | Yes (exports go to the share sheet) |
 | Folder backup | Yes | Coded | Coded | — | — |
 | WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Synology: yes; WebDAV, Nextcloud: coded (the Keychain) |
 | Dropbox, OneDrive, Google Drive | Yes | Coded (sign-in in the browser) | Coded (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Dropbox and Google Drive: yes. OneDrive: coded (system sign-in session) |
-| iCloud | Yes | — | — | — | Yes (development packages so far) |
-| Touch ID / hardware-protected unlock | Touch ID | Planned: Windows Hello key release | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Coded: Face ID or Touch ID (a Secure Enclave key) |
+| iCloud | Yes | Listed, unavailable (CloudKit is Apple-only) | — | — | Yes (development packages so far) |
+| Touch ID / hardware-protected unlock | Touch ID | Windows Hello (a WebAuthn hmac-secret wraps the vault key) | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Coded: Face ID or Touch ID (a Secure Enclave key) |
 | Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Coded (logind, screensaver) | Yes (screen off) | Coded (device lock) |
 | Auto-lock on app input | Yes | Partial (input inside the page only) | Partial | Yes (also in the background) | Yes |
 | Secret clipboard | Yes | Coded (excluded from history and cloud clipboard) | Coded (password-manager hint, no PRIMARY) | Yes (marked sensitive, expires) | Coded (this device only, expires) |
-| Menu bar / tray panel | Yes | Not yet wired (NSH supports it) | Yes (StatusNotifierItem) | — | — |
-| Global shortcuts | Yes | Not yet wired (NSH supports them) | Yes (the GlobalShortcuts portal) | — | — |
-| Launch at login, background launch | Yes | Not yet | Yes (XDG autostart; "Start in Tray") | — | — |
-| Select a QR code on screen; camera | Yes | Not yet | Yes (the Screenshot and Camera portals) | Camera, and a photo from the gallery | Coded: camera; a photo from the library |
+| Menu bar / tray panel | Yes | Yes (the notification area) | Yes (StatusNotifierItem) | — | — |
+| Global shortcuts | Yes | Yes | Yes (the GlobalShortcuts portal) | — | — |
+| Launch at login, background launch | Yes | Yes (the Run key; "Start in Tray") | Yes (XDG autostart; "Start in Tray") | — | — |
+| Select a QR code on screen; camera | Yes | Yes (selection over a picture of each display; a Media Foundation camera) | Yes (the Screenshot and Camera portals) | Camera, and a photo from the gallery | Coded: camera; a photo from the library |
 | Launchers (Alfred, Raycast, Tinycast) | Yes | — | — | — | — |
 | App updates | Yes (signed packages with an update source) | Coded (the app's folder) | Yes (the app's folder) | Google Play, or a newer APK | The App Store |
 
@@ -83,6 +84,36 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   it in the app switcher. A copied code stays on this device (never Universal Clipboard) and expires.
 - The app icon is `assets/ios/icon.png`, edge to edge without transparency (`scripts/mobile_icons.py`).
 
+## Windows details
+
+- Requires Windows 10, version 1809 or later, including Windows 11. The executable's subsystem is Windows 10, so Windows
+  8.1 and earlier refuse to start it; a Windows 10 build before 1809 starts and then stops with a message. That build is
+  the one NSH's Win32 backend needs. It has not been run end to end on Windows 10.
+- This build does not include web views, so it does not need the WebView2 Runtime. Sign-in uses the default browser.
+- "Select on Screen" takes a picture of each display and opens the same selection as macOS: a dimmed overlay, outlines
+  on codes it finds, and a drag. The picture is of the signed-in session, so there is no screen-recording prompt.
+  Each display's picture is matched to its monitor by size and place, so mixed scales pair correctly.
+  "Use Camera" reads the first camera through Media Foundation, which converts the camera's own format (NV12, YUY2,
+  MJPG) to RGB. Settings → Privacy must allow desktop apps to use the camera; a refusal is reported as denied.
+- The notification-area icon opens the quick panel next to the icon, on the work area's side of the taskbar (bottom,
+  top, left or right) and on the taskbar's display; without the icon's bounds, at the bottom right of the primary
+  display's work area. Over a bottom taskbar the panel's bottom edge stays put as its height changes. The panel has a
+  hairline edge and Windows 11's rounded corners. Closing the main window keeps Safay in the tray while the icon shows, and "Start in Tray"
+  starts it there. "Launch at Login" writes the Run key. Launching Safay again, or opening a `safay://` link, brings
+  the running one forward.
+- Global shortcuts use the same stored key codes as the other desktops. Defaults read as Win+Alt+Z, X and A. While a
+  shortcut is recorded, the registered shortcuts are lifted so the key reaches the field.
+- "Unlock with Windows Hello" wraps the vault key with a 32-byte key that a platform passkey releases only after Hello
+  succeeds (WebAuthn hmac-secret, AES-GCM). It needs WebAuthn API 4 or later; without that API, or without a platform
+  authenticator, the switch stays off. Turning it on asks twice (create the passkey, then release the key). Unlocking
+  asks once. A yes-or-no check is not used. The system dialog does not show Safay's own reason text.
+- Every Hello prompt runs on one thread of Safay's own (a single-threaded COM apartment with a message queue), and the
+  prompt is brought in front of Safay as it opens; pressing the button while one is open brings it forward. A new
+  passkey replaces the earlier ones of the same app, which a changed password or a restored backup leaves behind.
+  `--preview` uses passkeys of its own. If wrapping the key is canceled, Safay asks again after the next lock or when
+  the switch is turned on. The tray panel stays open while its prompt is shown.
+- There is no installer or release package yet: `scripts/package.py` makes the folder and its zip, untested.
+
 ## Linux details
 
 - Checked on Arch Linux with Hyprland 0.56 (Omarchy) and GTK 4.24: the build, every test (`make ci`'s steps and
@@ -130,15 +161,12 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 
 ## Windows and Linux: next steps
 
-1. Run the build and `nsh test --target windows` on a real Windows system, and Linux on GNOME and KDE; check the title
-   bar areas and window chrome.
-2. Windows: enable the desktop integration (NSH's tray, windows and global shortcuts work there), as Linux's
-   `src/desktop_linux.rs` does, and turn on `supports::TRAY` and `GLOBAL_HOTKEYS`. Both: `SETTINGS_WINDOW`.
-3. Store shortcuts in a platform-neutral form (today they are macOS key codes and Carbon modifiers); turn on launch
-   at login on Windows (NSH's login item covers its `Run` key).
-4. Windows Hello, only as a real key release through `KeyCredentialManager` or a TPM-backed key; never a yes/no check.
-5. Verify lock events, the clipboard, file dialogs and backup folders under sync clients on each system.
-6. Windows: update a release package end to end (its folder is replaced entry by entry; the restarted Safay waits for
+1. Run the build and `nsh test --target windows` on a real Windows 10 system, and Linux on GNOME and KDE; check the title
+   bar areas and window chrome. On Windows, also try "Select on Screen", "Use Camera" and "Unlock with Windows Hello"
+   at the machine (each opens a system prompt or an overlay).
+2. Store shortcuts in a platform-neutral form (today they are macOS key codes and Carbon modifiers).
+3. Verify lock events, the clipboard, file dialogs and backup folders under sync clients on each system.
+4. Windows: update a release package end to end (its folder is replaced entry by entry; the restarted Safay waits for
    the old process, `platform::windows::wait_for_replaced`).
-7. Sign in to Dropbox, OneDrive and Google Drive with Safay's client IDs on both systems; on Windows, the callback
+5. Sign in to Dropbox, OneDrive and Google Drive with Safay's client IDs on both systems; on Windows, the callback
    schemes are registered under `HKCU\Software\Classes` and a second launch hands its link over (`platform::windows`).

@@ -289,7 +289,7 @@ pub struct Store {
     launcher_waiting: Signal<Option<(Uuid, std::time::Instant)>>,
     /// A code captured from the shortcut while locked, waiting for the vault to be unlocked with the master password: its
     /// text, its first issuer and since when.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     capture_waiting: Signal<Option<(Zeroizing<String>, String, std::time::Instant)>>,
     pub stage: Signal<Stage>,
     pub add_tab: Signal<AddTab>,
@@ -312,6 +312,10 @@ pub struct Store {
     pub biometrics: Signal<bool>,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     wrapping: Signal<bool>,
+    /// Windows: the epoch in which wrapping the key was canceled or failed. It asks for Windows Hello twice, so it is not
+    /// asked again until the vault locks or the switch is turned on.
+    #[cfg(target_os = "windows")]
+    wrap_gave_up: Signal<Option<u64>>,
     pub login_error: Signal<Option<String>>,
     /// A folder chosen during first-run restore.
     pub restore_location: Signal<Option<safay_app::sync::Location>>,
@@ -434,7 +438,7 @@ impl Store {
             auth_error: signal(None),
             auth_prompting: signal(false),
             launcher_waiting: signal(None),
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
             capture_waiting: signal(None),
             stage: signal(Stage::Welcome),
             add_tab: signal(AddTab::Scan),
@@ -452,6 +456,8 @@ impl Store {
             updates: signal(None),
             biometrics: signal(false),
             wrapping: signal(false),
+            #[cfg(target_os = "windows")]
+            wrap_gave_up: signal(None),
             login_error: signal(None),
             restore_location: signal(None),
             cloud_restore: signal(false),
@@ -599,7 +605,7 @@ impl Store {
     /// Results of what the shortcut or the menu bar asked for (a capture, an update check): a desktop notice near the top of the screen,
     /// or the window toast where there is no real desktop host.
     pub fn capture_notice(self, tone: Tone, text: SharedString) {
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         if crate::hosted() {
             crate::desktop::notice(tone, text.to_string());
             return;
@@ -1046,9 +1052,9 @@ impl Store {
     }
     /// Decodes chosen images locally and adds their otpauth lines to the scan results.
     /// "Select on Screen" in the Add sheet: results join the scanned list, as images do.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub fn capture_screen(self) {
-        if self.fixture || self.busy.get() {
+        if self.busy.get() || (self.fixture && !preview_captures()) {
             return;
         }
         if !platform::screen_capture::has_permission() {
@@ -1062,6 +1068,10 @@ impl Store {
             match crate::scan::select(self.language.get_untracked(), self.known_accounts()).await {
                 Ok(Some(bytes)) if self.controller.get().epoch() == epoch => self.add_images(vec![bytes]).await,
                 Ok(_) => {}
+                // Windows: a picture of the displays could not be taken.
+                #[cfg(target_os = "windows")]
+                Err(_) => self.status.set(Some(Status { tone: Tone::Error, text: self.label("Can’t take a screenshot") })),
+                #[cfg(target_os = "macos")]
                 Err(_) => self.error.set(Some(Error::Import)),
             }
         });
@@ -1147,7 +1157,7 @@ impl Store {
         });
     }
     /// Which of a QR code's accounts the vault already has, for the on-screen selection to mark (never stores anything).
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     fn known_accounts(self) -> crate::scan::Known {
         let controller = self.controller.get();
         let epoch = controller.epoch();
@@ -1157,9 +1167,9 @@ impl Store {
     /// panel unlocks first (`pages::quick`); the shortcut selects the code first, then unlocks with Touch ID and imports
     /// it. When Touch ID is not set up, or the user picks the master password, the code waits for the lock screen's
     /// unlock (two minutes at most); cancelling Touch ID drops it.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     pub fn capture_and_import(self, from_shortcut: bool) {
-        if self.fixture || self.busy.get() {
+        if self.busy.get() || (self.fixture && !preview_captures()) {
             return;
         }
         if !self.projection.with(|p| p.exists) {
@@ -1223,7 +1233,7 @@ impl Store {
     }
     /// Imports a captured code, unlocking with Touch ID's `key` first when one is given. A code the vault already has is
     /// reported as such (the desktop notice), not as a failed import.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     fn import_captured(self, text: Zeroizing<String>, issuer: String, key: Option<Zeroizing<Vec<u8>>>) {
         self.dispatch(true, move |s| {
             if let Some(key) = key {
@@ -1236,13 +1246,13 @@ impl Store {
         });
     }
     /// Keeps a captured code for the lock screen's unlock and brings the lock screen forward.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     fn wait_for_unlock(self, text: Zeroizing<String>, issuer: String) {
         self.capture_waiting.set(Some((text, issuer, std::time::Instant::now())));
         platform::open_main();
     }
     /// Imports a code captured while locked, once the vault is unlocked.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     pub fn capture_after_unlock(self) {
         let Some(since) = self.capture_waiting.with(|w| w.as_ref().map(|w| w.2)) else { return };
         if since.elapsed() > Duration::from_secs(120) {
@@ -1762,7 +1772,7 @@ impl Store {
             });
         }
         // The real host (also `--preview`, whose data stays in memory) integrates with the system; NSH test runners don't.
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         if crate::hosted() && self.surface == Surface::Main {
             crate::desktop::apply(p, language);
         }
@@ -1982,10 +1992,10 @@ impl Store {
             }
         });
     }
-    /// Offers a newer version: the update window, with its notes (an alert where there is no desktop integration:
-    /// Windows). Where Safay cannot replace itself, the offer is the download.
+    /// Offers a newer version: the update window, with its notes (an alert where there is no desktop integration).
+    /// Where Safay cannot replace itself, the offer is the download.
     pub fn offer_update(self, version: String, notes: Option<String>) {
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
         if crate::desktop::installed() {
             crate::desktop::open_update(version, notes);
             return;
@@ -2068,6 +2078,12 @@ pub enum Check {
     Auto,
     /// The app menu, the menu bar icon's menu or Settings.
     Manual,
+}
+/// A fixture never opens the on-screen selection, except Windows's `--preview`: the way the app is tried on a Windows
+/// machine, where the selection is Safay's own and takes no permission.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn preview_captures() -> bool {
+    cfg!(target_os = "windows") && crate::hosted()
 }
 pub fn update_failure_key(f: crate::platform::updates::Failure) -> &'static str {
     use crate::platform::updates::Failure::*;
@@ -3158,19 +3174,21 @@ impl Store {
         self.biometrics.get() && self.preferences.with(|p| p.touch_id) && self.projection.with(|p| p.biometric)
     }
     pub fn check_biometrics(self) {
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows"))]
         if crate::hosted() {
             self.biometrics.set(platform::biometric::available());
         }
     }
     /// Keeps a hardware-wrapped copy of the key while Touch ID is on (after unlock, creation, a password change).
     fn maybe_wrap_key(self) {
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows"))]
         {
             let wanted = self.surface == Surface::Main
                 && self.biometrics.get()
                 && self.preferences.with(|p| p.touch_id)
                 && self.projection.with(|p| p.unlocked && !p.biometric);
+            #[cfg(target_os = "windows")]
+            let wanted = wanted && self.wrap_gave_up.get() != Some(self.controller.get().epoch());
             if !wanted || self.wrapping.get() {
                 return;
             }
@@ -3179,20 +3197,40 @@ impl Store {
             let epoch = controller.epoch();
             self.task(async move {
                 let c = controller.clone();
-                let _ = blocking(move || {
+                let saved = blocking(move || {
                     let key = c.run(epoch, |s| s.key_material())?;
                     let file = platform::biometric::seal(&key).map_err(|_| Error::Crypto)?;
-                    c.run(epoch, |s| s.set_biometric(Some(&file)))
+                    let saved = c.run(epoch, |s| s.set_biometric(Some(&file)));
+                    // The vault locked during the prompts: nothing keeps the new passkey's wrapped key.
+                    #[cfg(target_os = "windows")]
+                    if saved.is_err() {
+                        platform::biometric::discard(&file);
+                    }
+                    saved
                 })
                 .await;
                 self.wrapping.set(false);
+                #[cfg(target_os = "windows")]
+                if !saved.is_ok_and(|r| r.is_ok()) {
+                    self.wrap_gave_up.set(Some(epoch));
+                }
+                #[cfg(not(target_os = "windows"))]
+                let _ = saved;
                 self.refresh();
             });
         }
     }
     /// Turning Touch ID off deletes the wrapped key in the same operation; turning it on wraps it again once unlocked.
     pub fn set_touch_id(self, on: bool) {
+        #[cfg(target_os = "windows")]
+        if on {
+            self.wrap_gave_up.set(None);
+        }
         self.dispatch(true, move |s| {
+            #[cfg(target_os = "windows")]
+            if !on && let Ok(Some(file)) = s.biometric() {
+                platform::biometric::discard(&file);
+            }
             let mut p = s.preferences();
             p.touch_id = on;
             s.set_preferences(p)?;
@@ -3203,9 +3241,13 @@ impl Store {
         });
     }
     /// Removes the wrapped key (Touch ID turned off, or the key went stale).
-    #[cfg_attr(not(any(target_os = "macos", target_os = "ios", target_os = "android")), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows")), allow(dead_code))]
     pub fn forget_biometric(self) {
         self.dispatch(true, |s| {
+            #[cfg(target_os = "windows")]
+            if let Ok(Some(file)) = s.biometric() {
+                platform::biometric::discard(&file);
+            }
             s.set_biometric(None)?;
             Ok(Payload::Silent)
         });
@@ -3221,7 +3263,7 @@ impl Store {
         then: impl FnOnce(Zeroizing<Vec<u8>>) + 'static,
         otherwise: impl FnOnce(bool) + 'static,
     ) {
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows"))]
         {
             // Only macOS has the in-place view.
             #[cfg(not(target_os = "macos"))]
@@ -3238,6 +3280,14 @@ impl Store {
                 self.label(reason).to_string()
             };
             let cancel = self.label(if android { "Use Master Password" } else { "Cancel" }).to_string();
+            // Windows: Hello's prompt takes the keyboard, and the tray panel that asked would close on losing it, before
+            // the answer comes. It stays open as it does for its menus.
+            #[cfg(target_os = "windows")]
+            let panel = self.surface == Surface::Panel;
+            #[cfg(target_os = "windows")]
+            if panel {
+                crate::desktop::menu_open(true);
+            }
             self.task(async move {
                 let c = controller.clone();
                 let result = blocking(move || {
@@ -3250,6 +3300,10 @@ impl Store {
                     platform::biometric::open(&file, &reason, &cancel)
                 })
                 .await;
+                #[cfg(target_os = "windows")]
+                if panel {
+                    crate::desktop::menu_open(false);
+                }
                 use platform::biometric::Failure as F;
                 let key = match result {
                     Ok(Ok(key)) => return then(key),
@@ -3266,13 +3320,17 @@ impl Store {
                     Some(e) => {
                         // Phones and tablets: the wording of a device, not of a Mac.
                         let android = cfg!(any(target_os = "android", target_os = "ios"));
-                        let text = self.label(match (e, android) {
-                            (F::Lockout, false) => "Touch ID is locked; use master password",
-                            (F::Unavailable, false) => "This Mac doesn’t support Touch ID or it’s unavailable",
-                            (_, false) => "Touch ID failed; try again or enter master password",
-                            (F::Lockout, true) => "Biometric unlock is locked; use your master password",
-                            (F::Unavailable, true) => "Biometric unlock isn’t available on this device",
-                            (_, true) => "Biometric unlock failed; try again or enter your master password",
+                        let hello = cfg!(target_os = "windows");
+                        let text = self.label(match (e, android, hello) {
+                            (F::Lockout, false, true) => "Windows Hello is locked; use master password",
+                            (F::Unavailable, false, true) => "This PC doesn’t support Windows Hello or it’s unavailable",
+                            (_, false, true) => "Windows Hello failed; try again or enter master password",
+                            (F::Lockout, false, false) => "Touch ID is locked; use master password",
+                            (F::Unavailable, false, false) => "This Mac doesn’t support Touch ID or it’s unavailable",
+                            (_, false, false) => "Touch ID failed; try again or enter master password",
+                            (F::Lockout, true, _) => "Biometric unlock is locked; use your master password",
+                            (F::Unavailable, true, _) => "Biometric unlock isn’t available on this device",
+                            (_, true, _) => "Biometric unlock failed; try again or enter your master password",
                         });
                         if self.auth.get().is_some() {
                             self.auth_error.set(None);
@@ -3283,7 +3341,7 @@ impl Store {
                 otherwise(false);
             });
         }
-        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows")))]
         {
             let _ = (reason, in_place, then);
             otherwise(false);

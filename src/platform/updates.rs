@@ -484,10 +484,12 @@ mod tests {
     }
 
     /// `App/run` with `body`, archived as an update (`.tar.gz`, one directory).
+    #[cfg(unix)]
     fn app_archive(dir: &std::path::Path, body: &str) -> Vec<u8> {
         archive(dir, body, 0o755)
     }
     /// An archive of `App/run` with `mode`: an app when `run` can be executed.
+    #[cfg(unix)]
     fn archive(dir: &std::path::Path, body: &str, mode: u32) -> Vec<u8> {
         use std::os::unix::fs::PermissionsExt as _;
         let src = dir.join("src");

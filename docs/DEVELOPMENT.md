@@ -18,6 +18,9 @@
   Selecting a QR code on screen and the camera also need `xdg-desktop-portal` with a backend that has Screenshot (on
   Hyprland, `xdg-desktop-portal-hyprland` with `grim` and `slurp`); cloud backup needs a Secret Service (GNOME Keyring,
   KWallet).
+- Windows: Visual Studio Build Tools with the "Desktop development with C++" workload and the Windows SDK. Building the
+  NSH command-line tool also needs LLVM (`libclang` in `C:\Program Files\LLVM`, or `LIBCLANG_PATH` pointing at its
+  `bin`). The app runs on Windows 10, version 1809 or later.
 - Node.js 22 or later, only for the Raycast extension (`integrations/raycast`).
 
 Development builds optimize dependencies (including NSH and Argon2id) and leave Safay's own crates unoptimized; without
@@ -131,7 +134,9 @@ supported from Android 12, and the iOS one runs in the simulator and, signed for
 
 The phone and tablet icons come from `assets/icon.png`: `python3 scripts/mobile_icons.py` (needs Pillow) writes
 Android's adaptive layers (`assets/android/`) and the iOS icon, edge to edge (`assets/ios/icon.png`); run it again after
-the icon changes.
+the icon changes. The Windows icons come from it too: `python3 scripts/windows_icons.py` writes the title bar's mark
+(`assets/windows/mark.png`, the lock on a rounded plate) and the executable's icon (`assets/windows/icon.ico`), which
+`build.rs` links into Windows builds as they are.
 
 A desktop's development build can show the phone interface: `SAFAY_MOBILE=1 SAFAY_PREVIEW_DEMO=8 cargo run -- --preview`
 (`SAFAY_MOBILE=1180x820` for a tablet's window), in iOS's look with `cargo run --features ios-look`.

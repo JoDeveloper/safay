@@ -3,7 +3,11 @@ use safay_app::controller::Controller;
 use std::{sync::Arc, time::Duration};
 use windows_sys::Win32::{
     Foundation::*,
-    System::{LibraryLoader::GetModuleHandleW, RemoteDesktop::*, Threading::GetCurrentProcessId},
+    System::{
+        LibraryLoader::{GetModuleHandleW, GetProcAddress},
+        RemoteDesktop::*,
+        Threading::GetCurrentProcessId,
+    },
     UI::WindowsAndMessaging::*,
 };
 unsafe extern "system" fn procedure(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -148,4 +152,81 @@ pub fn wait_for_replaced() -> bool {
         }
     }
     true
+}
+
+/// Windows 10, version 1809. NSH's Win32 backend needs this build. The executable's subsystem is Windows 10, so the
+/// loader already refuses Windows 8.1 and earlier; an older Windows 10 is refused here.
+const MIN_BUILD: u32 = 17763;
+
+/// Stops the process, with a message, when this Windows is older than [`MIN_BUILD`]. A version that cannot be read
+/// does not stop the process.
+pub fn require_version() {
+    if supports_windows(os_numbers()) {
+        return;
+    }
+    let text: Vec<u16> = "Safay needs Windows 10, version 1809 or later.\0".encode_utf16().collect();
+    let title: Vec<u16> = "Safay\0".encode_utf16().collect();
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+    }
+    std::process::exit(1);
+}
+
+/// `(major, build)` from `RtlGetVersion`, which does not depend on the executable's manifest.
+fn os_numbers() -> Option<(u32, u32)> {
+    #[repr(C)]
+    struct Info {
+        size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform: u32,
+        service_pack: [u16; 128],
+    }
+    type RtlGetVersion = unsafe extern "system" fn(*mut Info) -> i32;
+    // SAFETY: ntdll is loaded in every Windows process. `RtlGetVersion` has this signature and writes only `info`.
+    unsafe {
+        let module_name: Vec<u16> = "ntdll.dll".encode_utf16().chain(Some(0)).collect();
+        let module = GetModuleHandleW(module_name.as_ptr());
+        if module.is_null() {
+            return None;
+        }
+        let proc = GetProcAddress(module, c"RtlGetVersion".as_ptr().cast())?;
+        let get: RtlGetVersion = std::mem::transmute(proc);
+        let mut info = Info { size: std::mem::size_of::<Info>() as u32, major: 0, minor: 0, build: 0, platform: 0, service_pack: [0; 128] };
+        if get(&mut info) != 0 {
+            return None;
+        }
+        Some((info.major, info.build))
+    }
+}
+
+/// Windows 11 (build 22000 and later), whose system rounds a window's corners.
+pub fn rounds_corners() -> bool {
+    static ROUNDED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ROUNDED.get_or_init(|| os_numbers().is_some_and(|(major, build)| major > 10 || build >= 22000))
+}
+
+fn supports_windows(version: Option<(u32, u32)>) -> bool {
+    match version {
+        Some((major, build)) => major > 10 || major == 10 && build >= MIN_BUILD,
+        None => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::supports_windows;
+
+    #[test]
+    fn windows_10_1809_is_the_oldest_build() {
+        assert!(!supports_windows(Some((6, 9600))));
+        assert!(!supports_windows(Some((10, 10240))));
+        assert!(!supports_windows(Some((10, 17762))));
+        assert!(supports_windows(Some((10, 17763))));
+        assert!(supports_windows(Some((10, 19045))));
+        assert!(supports_windows(Some((10, 22000))));
+        assert!(supports_windows(Some((10, 26200))));
+        assert!(supports_windows(None));
+    }
 }

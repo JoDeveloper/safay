@@ -11,8 +11,8 @@
 pub mod clipboard;
 pub mod credentials;
 pub mod files;
-/// One implementation for macOS and Linux; Windows has no global shortcuts yet.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// One implementation for macOS, Linux and Windows. The stored form is macOS key codes; each desktop names the modifiers.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 pub mod hotkeys;
 pub mod http;
 pub mod local_time;
@@ -60,6 +60,9 @@ pub mod biometric;
 #[cfg(target_os = "android")]
 #[path = "biometric_android.rs"]
 pub mod biometric;
+#[cfg(target_os = "windows")]
+#[path = "biometric_windows.rs"]
+pub mod biometric;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 #[path = "icloud_apple.rs"]
 pub mod icloud;
@@ -92,6 +95,10 @@ pub mod camera;
 #[cfg(target_os = "ios")]
 #[path = "camera_ios.rs"]
 pub mod camera;
+/// And on Windows, through Media Foundation.
+#[cfg(target_os = "windows")]
+#[path = "camera_windows.rs"]
+pub mod camera;
 /// iOS: the outline the system's context menu lifts an account in.
 #[cfg(target_os = "ios")]
 #[path = "lift_outline_ios.rs"]
@@ -99,6 +106,10 @@ pub mod lift_outline;
 /// "Select on Screen" on macOS: Safay's own selection over a picture of each display.
 #[cfg(target_os = "macos")]
 #[path = "screen_capture_macos.rs"]
+pub mod screen_capture;
+/// "Select on Screen" on Windows: the same selection as macOS, over a picture of each display.
+#[cfg(target_os = "windows")]
+#[path = "screen_capture_windows.rs"]
 pub mod screen_capture;
 /// "Select on Screen" on Linux: the desktop portal's screenshot. Its interface differs from macOS's, hence the module
 /// name of its own.
@@ -201,21 +212,22 @@ use std::sync::Mutex;
 pub mod supports {
     /// Menu bar / tray icon with the quick panel (Linux: a StatusNotifierItem; the panel opens where the compositor
     /// puts it).
-    pub const TRAY: bool = cfg!(any(target_os = "macos", target_os = "linux"));
+    pub const TRAY: bool = cfg!(any(target_os = "macos", target_os = "linux", target_os = "windows"));
     /// System-wide shortcuts and their recorder.
-    pub const GLOBAL_HOTKEYS: bool = cfg!(any(target_os = "macos", target_os = "linux"));
+    pub const GLOBAL_HOTKEYS: bool = cfg!(any(target_os = "macos", target_os = "linux", target_os = "windows"));
     /// Launch at login and background-only launch.
-    pub const LOGIN_ITEM: bool = cfg!(any(target_os = "macos", target_os = "linux"));
-    /// Hardware-protected key release (Touch ID, Face ID, Android's biometrics; Windows Hello later).
-    pub const BIOMETRIC: bool = cfg!(any(target_os = "macos", target_os = "ios", target_os = "android"));
+    pub const LOGIN_ITEM: bool = cfg!(any(target_os = "macos", target_os = "linux", target_os = "windows"));
+    /// Hardware-protected key release (Touch ID, Face ID, Android's biometrics, Windows Hello's hmac-secret).
+    pub const BIOMETRIC: bool = cfg!(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows"));
     /// Settings in a window of its own (elsewhere a dialog over the main window).
     pub const SETTINGS_WINDOW: bool = cfg!(target_os = "macos");
-    /// Selecting a QR code on screen (macOS: Safay's selection over a picture of each display, Screen Recording
-    /// permission; Linux: the desktop portal's interactive screenshot).
-    pub const SCREEN_CAPTURE: bool = cfg!(any(target_os = "macos", target_os = "linux"));
+    /// Selecting a QR code on screen (macOS and Windows: Safay's selection over a picture of each display; Linux: the
+    /// desktop portal's interactive screenshot).
+    pub const SCREEN_CAPTURE: bool = cfg!(any(target_os = "macos", target_os = "linux", target_os = "windows"));
     /// Scanning with the camera (macOS: AVFoundation, needs the packaged app's camera usage description; Linux: the
-    /// desktop portal's Camera and PipeWire; Android: Camera2, with the camera permission; iOS: AVFoundation).
-    pub const CAMERA: bool = cfg!(any(target_os = "macos", target_os = "linux", target_os = "android", target_os = "ios"));
+    /// desktop portal's Camera and PipeWire; Windows: Media Foundation; Android: Camera2; iOS: AVFoundation).
+    pub const CAMERA: bool =
+        cfg!(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "android", target_os = "ios"));
     /// iCloud backup is listed among the locations: macOS and iOS have it (in a package signed with the iCloud
     /// entitlement); Windows lists it as unavailable; Linux and Android, which never have it, do not list it.
     pub const ICLOUD: bool = cfg!(any(target_os = "macos", target_os = "ios", target_os = "windows"));
@@ -298,15 +310,15 @@ pub fn take_launcher_copy() -> Option<safay_app::Uuid> {
 }
 /// Brings the main window forward.
 pub fn open_main() {
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     crate::desktop::open_main();
 }
 /// Settings: a window of its own where `supports::SETTINGS_WINDOW`, else a dialog over the main window.
 pub fn open_settings_window() {
     // Linux's opens the dialog over the main window and brings that window forward (it may be in the tray).
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     crate::desktop::open_settings();
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     request_sheet(crate::store::Sheet::Settings);
 }
 /// Asks the main window to present a sheet (Change Password, Restore) and brings it forward.

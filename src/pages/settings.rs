@@ -501,10 +501,10 @@ fn recorder(s: Store, which: u8) -> impl IntoElement {
     };
     let mac = look() == Look::Mac;
     // Linux: the view that takes the keys while recording (below); a pointer press gives a button no keyboard focus.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let keys = element_ref();
     // Linux: a recorder that goes while recording (the dialog closed) stops it, and the shortcuts' keys work again.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     cleanup(move || {
         if untracked(recording) {
             s.recording.set(None);
@@ -536,7 +536,7 @@ fn recorder(s: Store, which: u8) -> impl IntoElement {
                 return;
             }
             s.recording.set(Some(which));
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             {
                 crate::desktop::pause_shortcuts(true);
                 keys.focus();
@@ -560,9 +560,9 @@ fn recorder(s: Store, which: u8) -> impl IntoElement {
                     return s.label("Type shortcut");
                 }
                 match current() {
-                    #[cfg(any(target_os = "macos", target_os = "linux"))]
+                    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
                     Some(h) => crate::platform::hotkeys::label(h).into(),
-                    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+                    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
                     Some(_) => "".into(),
                     None => s.label("Record Shortcut"),
                 }
@@ -572,7 +572,7 @@ fn recorder(s: Store, which: u8) -> impl IntoElement {
         );
     // Linux: NSH's key events while recording (macOS records through AppKit, above), on a focusable view that takes the
     // keyboard as recording starts. The desktop's own shortcuts reach it first and never get here.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     let field = view()
         .flex_1()
         .focusable(true)
@@ -656,16 +656,18 @@ fn security(s: Store) -> impl IntoElement {
             unlocking.push(
                 row(
                     s,
-                    "Unlock with Touch ID",
+                    if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" },
                     Some(Box::new(move || {
                         s.label(if s.biometrics.get() {
                             "You can always use your master password instead"
+                        } else if cfg!(windows) {
+                            "Windows Hello is unavailable or not set up"
                         } else {
                             "Touch ID is unavailable or not enrolled on this Mac"
                         })
                     })),
                     switch_control(
-                        move || s.label("Unlock with Touch ID"),
+                        move || s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }),
                         move || s.biometrics.get() && s.preferences.get().touch_id,
                         move || !s.biometrics.get() || s.busy.get(),
                         move |v| s.set_touch_id(v),

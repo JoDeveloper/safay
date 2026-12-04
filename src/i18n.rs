@@ -54,6 +54,9 @@ pub fn error_key(e: safay_app::session::Error) -> &'static str {
         StaleKey if cfg!(target_os = "android") => {
             "Biometric unlock needs your master password once more. Unlock with it to turn biometric unlock back on."
         }
+        StaleKey if cfg!(target_os = "windows") => {
+            "Windows Hello needs your master password once more. Unlock with it to turn Windows Hello back on."
+        }
         StaleKey => "Touch ID needs your master password once more. Unlock with it to turn Touch ID back on.",
     }
 }

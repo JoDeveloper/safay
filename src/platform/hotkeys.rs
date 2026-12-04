@@ -3,7 +3,7 @@
 //! code with Carbon modifier bits. Linux stores the same form: its editor maps NSH's key events onto it
 //! ([`recorded`]), and Command is the Super key there.
 //!
-//! Built on macOS and Linux; Windows has no global shortcuts yet (`platform/mod.rs`).
+//! Built on macOS, Linux and Windows. On Windows, Command in the stored form is the Windows key.
 
 /// The keystroke NSH registers for `h` (`"alt+cmd+z"`): the key by its US-layout name, as [`label`] shows it. `None`
 /// for a key outside the names below, which is then not registered.
@@ -31,12 +31,13 @@ pub fn keystroke(h: safay_app::preferences::Hotkey) -> Option<String> {
     Some(out)
 }
 
-/// "⌥⌘Z": modifiers in display order (⌃⌥⇧⌘) and the key's label on a US layout. Linux: "Super+Alt+Z", as its desktops
-/// write shortcuts.
+/// "⌥⌘Z": modifiers in display order (⌃⌥⇧⌘) and the key's label on a US layout. Linux writes "Super+Alt+Z"; Windows
+/// writes "Win+Alt+Z".
 pub fn label(h: safay_app::preferences::Hotkey) -> String {
-    if cfg!(target_os = "linux") {
+    if cfg!(any(target_os = "linux", target_os = "windows")) {
         let mut out = String::new();
-        for (bit, name) in [(0x100, "Super"), (0x1000, "Ctrl"), (0x800, "Alt"), (0x200, "Shift")] {
+        let meta = if cfg!(target_os = "windows") { "Win" } else { "Super" };
+        for (bit, name) in [(0x100, meta), (0x1000, "Ctrl"), (0x800, "Alt"), (0x200, "Shift")] {
             if h.modifiers & bit != 0 {
                 out.push_str(name);
                 out.push('+');
@@ -122,16 +123,18 @@ fn key_name(key: u16) -> &'static str {
 /// What the shortcut editor recorded: `None` cancelled (Escape), `Some(None)` cleared (Delete), or the new shortcut.
 pub type Recorded = Option<Option<safay_app::preferences::Hotkey>>;
 
-/// The shortcut editor's key press on Linux, from NSH's key event: its logical `key` (`"k"`, `"Escape"`), and its
-/// physical `code` (`"KeyK"`) only where the key names no letter or digit (Shift+1 types `!`). The logical key follows
-/// the layout in use, as the shortcut's keystroke does; a virtual keyboard's codes can name other keys. Escape cancels,
-/// Backspace or Delete clears, a lone modifier or a key without Super, Ctrl or Alt waits for the next press (`None`),
-/// and a key outside the stored names is not taken either.
-#[cfg(target_os = "linux")]
+/// The shortcut editor's key press on Linux and Windows, from NSH's key event: its logical `key` (`"k"`, `"Escape"`),
+/// and its physical `code` (`"KeyK"`) only where the key names no letter or digit (Shift+1 types `!`). The logical key
+/// follows the layout in use, as the shortcut's keystroke does; a virtual keyboard's codes can name other keys. Escape
+/// cancels, Backspace or Delete clears, a lone modifier or a key without Super (Windows: the Windows key), Ctrl or Alt
+/// waits for the next press (`None`), and so do a key outside the stored names and one typed with AltGr (Windows
+/// reports it as Ctrl+Alt, but it types a character).
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub fn recorded(key: &str, code: &str, modifiers: nsh_core::keymap::Modifiers) -> Option<Recorded> {
     match key {
         "Escape" => return Some(None),
         "Backspace" | "Delete" => return Some(Some(None)),
+        _ if modifiers.alt_graph => return None,
         _ => {}
     }
     let mut chars = key.chars();
@@ -242,7 +245,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_key_presses_become_the_stored_form() {
-        let held = |cmd, alt, ctrl, shift| nsh_core::keymap::Modifiers { cmd, alt, ctrl, shift };
+        let held = |cmd, alt, ctrl, shift| nsh_core::keymap::Modifiers { cmd, alt, ctrl, shift, alt_graph: false };
         // Super+Alt+Z is ⌥⌘Z's stored form, and reads back as Linux writes it.
         let z = recorded("z", "KeyZ", held(true, true, false, false));
         assert_eq!(z, Some(Some(Some(Hotkey { key: 6, modifiers: 0x100 | 0x800 }))));
@@ -270,5 +273,16 @@ mod tests {
         assert_eq!(recorded("a", "KeyA", held(false, false, false, true)), None);
         assert_eq!(recorded("Alt", "AltLeft", held(false, true, false, false)), None);
         assert_eq!(recorded("F12", "F12", held(true, false, false, false)), None);
+    }
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_key_presses_become_the_stored_form() {
+        let held = |cmd, alt, ctrl, alt_graph| nsh_core::keymap::Modifiers { cmd, alt, ctrl, shift: false, alt_graph };
+        // Win+Alt+Z is ⌥⌘Z's stored form.
+        assert_eq!(recorded("z", "KeyZ", held(true, true, false, false)), Some(Some(Some(Hotkey { key: 6, modifiers: 0x100 | 0x800 }))));
+        assert_eq!(label(Hotkey { key: 6, modifiers: 0x100 | 0x800 }), "Win+Alt+Z");
+        // AltGr+Q types "@" on a German layout: Windows says Ctrl+Alt, and it is not taken.
+        assert_eq!(recorded("@", "KeyQ", held(false, true, true, true)), None);
+        assert_eq!(recorded("q", "KeyQ", held(false, true, true, false)), Some(Some(Some(Hotkey { key: 12, modifiers: 0x800 | 0x1000 }))));
     }
 }
