@@ -17,6 +17,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ### Fixed
 
+- With no camera attached, "Use Camera" on Add Account is dimmed and does not take a press.
 - On phones and tablets, the QR code shows the account's name when you open it from the list.
 - On Linux, Safay locks as soon as you lock the screen on Hyprland, and typing in Safay keeps it unlocked.
 - On Linux, "Turn Off Backup" and other confirmations asked for from a dialog show above it again.

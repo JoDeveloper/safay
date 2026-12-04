@@ -539,6 +539,24 @@ fn scan_panel(s: Store) -> impl IntoElement {
     let source = signal(None::<Source>);
     let camera_on = signal(false);
     let camera_failed = signal(false);
+    // Dim "Use Camera" once a check has found none. Until then the card stays usable; a refusal of access stays usable too.
+    let camera_present = signal(camera_card_enabled());
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    spawn(async move {
+        let found = blocking(crate::platform::camera::present).await.unwrap_or(true);
+        if !found {
+            if source.get_untracked() == Some(Source::Camera) {
+                source.try_set(None);
+            }
+            let failed = camera_failed.get_untracked();
+            camera_on.try_set(false);
+            camera_failed.try_set(false);
+            if failed {
+                s.status.try_set(None);
+            }
+        }
+        camera_present.try_set(found);
+    });
     let migration = move || {
         let scans: Vec<_> = s.scanned.get().lines().map(|l| otpauth::parse_scan_result(l, &placeholders())).collect();
         scans.iter().find(|x| x.is_google_migration && x.batch_size.unwrap_or(1) > 1).map(|x| {
@@ -571,9 +589,14 @@ fn scan_panel(s: Store) -> impl IntoElement {
                 .flex_row()
                 .gap(px(10.0))
                 .child(if crate::platform::supports::SCREEN_CAPTURE {
-                    source_card(s, Icon::Screen, "Select on Screen", "A QR code in a web page or another app", move || {
-                        source.get() == Some(Source::Screen)
-                    })
+                    source_card(
+                        s,
+                        Icon::Screen,
+                        "Select on Screen",
+                        || "A QR code in a web page or another app",
+                        move || source.get() == Some(Source::Screen),
+                        || true,
+                    )
                     .on_press(move || {
                         source.set(Some(Source::Screen));
                         #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
@@ -584,18 +607,30 @@ fn scan_panel(s: Store) -> impl IntoElement {
                     view().flex_1().into_element()
                 })
                 .child(
-                    source_card(s, Icon::Photo, "Choose Images", "Screenshots or photos; pick several at once", move || {
-                        over.get() || source.get() == Some(Source::Images)
-                    })
+                    source_card(
+                        s,
+                        Icon::Photo,
+                        "Choose Images",
+                        || "Screenshots or photos; pick several at once",
+                        move || over.get() || source.get() == Some(Source::Images),
+                        || true,
+                    )
                     .on_press(move || {
                         source.set(Some(Source::Images));
                         s.choose_images()
                     }),
                 )
                 .child(if crate::platform::supports::CAMERA {
-                    source_card(s, Icon::Camera, "Use Camera", "Point at a QR code on a phone or paper", move || {
-                        source.get() == Some(Source::Camera)
-                    })
+                    source_card(
+                        s,
+                        Icon::Camera,
+                        "Use Camera",
+                        move || {
+                            if camera_present.get() { "Point at a QR code on a phone or paper" } else { "No camera found" }
+                        },
+                        move || source.get() == Some(Source::Camera),
+                        move || camera_present.get(),
+                    )
                     .on_press(move || {
                         source.set(Some(Source::Camera));
                         camera_failed.set(false);
@@ -671,6 +706,7 @@ fn scan_panel(s: Store) -> impl IntoElement {
                             Some(Source::Screen) => s.label("Needs Screen Recording permission the first time"),
                             Some(Source::Images) => s.label("You can choose several images at once"),
                             // On error the footer explains why; here only how to try again.
+                            Some(Source::Camera) if !camera_present.get() => s.label("No camera found"),
                             Some(Source::Camera) if camera_failed.get() => s.label("Click the card to try again"),
                             Some(Source::Camera) => s.label("Point the camera at the QR code"),
                             None if crate::platform::supports::SCREEN_CAPTURE => s.label("Choose how to scan"),
@@ -788,6 +824,14 @@ fn camera_view(
             ),
         )
 }
+/// Whether "Use Camera" can be pressed. A finished check that found no camera turns it off; until a check finishes, and
+/// where this desktop has no camera module to ask, it stays on.
+fn camera_card_enabled() -> bool {
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    return crate::platform::camera::cached_present().unwrap_or(true);
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    true
+}
 fn screen_ready() -> bool {
     #[cfg(target_os = "macos")]
     return crate::platform::screen_capture::has_permission();
@@ -801,13 +845,14 @@ fn source_card(
     s: Store,
     glyph: Icon,
     title: &'static str,
-    detail: &'static str,
+    detail: impl Fn() -> &'static str + Copy + 'static,
     selected: impl Fn() -> bool + Copy + 'static,
+    enabled: impl Fn() -> bool + Copy + 'static,
 ) -> nsh_base::ButtonElement {
-    let over = selected;
+    let over = move || enabled() && selected();
     button()
         .accessibility_label(move || Some(s.label(title)))
-        .disabled(move || s.busy.get())
+        .disabled(move || s.busy.get() || !enabled())
         .flex_1()
         .gap(px(6.0))
         // 12pt from the edge: the padding plus the border.
@@ -816,10 +861,10 @@ fn source_card(
         .bg(move || if over() { tok("code-accent").opacity(0.08) } else { theme().foreground.opacity(0.04) })
         .border(move || px(if over() { 1.5 } else { 1.0 }))
         .border_color(move || if over() { tok("code-accent").opacity(0.8) } else { tok("separator").opacity(0.6) })
-        .hover(|st| st.bg(move || theme().foreground.opacity(0.07)))
+        .hover(|st| st.bg(move || if enabled() { theme().foreground.opacity(0.07) } else { theme().foreground.opacity(0.04) }))
         .focus(|st| st.border_color(move || theme().ring))
         .active(|st| st.scale(0.99))
-        .disabled_style(|st| st.opacity(0.6))
+        .disabled_style(|st| st.opacity(0.6).cursor(Cursor::NotAllowed))
         .child(
             view()
                 .h(px(24.0))
@@ -827,7 +872,7 @@ fn source_card(
                 .child(crate::icons::symbol(glyph, 20.0, move || if over() { tok("code-accent") } else { theme().foreground })),
         )
         .child(text(move || s.label(title)).text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD))
-        .child(text(move || s.label(detail)).number_of_lines(2).text_size(px(11.0)).text_color(move || theme().muted_foreground))
+        .child(text(move || s.label(detail())).number_of_lines(2).text_size(px(11.0)).text_color(move || theme().muted_foreground))
 }
 
 // ---------------------------------------------------------------- details & QR

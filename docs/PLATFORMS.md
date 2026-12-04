@@ -41,7 +41,8 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   system.
 - Dropbox, OneDrive and Google Drive keep the backup in Safay's app folder: "Apps › Safay", or the folder named for
   it in My Drive.
-- Selecting a QR code on screen needs Screen Recording permission; the camera needs a packaged app.
+- Selecting a QR code on screen needs Screen Recording permission; the camera needs a packaged app. With no camera
+  attached, "Use Camera" is dimmed and does not take a press.
 
 ## Android details
 
@@ -93,7 +94,8 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   on codes it finds, and a drag. The picture is of the signed-in session, so there is no screen-recording prompt.
   Each display's picture is matched to its monitor by size and place, so mixed scales pair correctly.
   "Use Camera" reads the first camera through Media Foundation, which converts the camera's own format (NV12, YUY2,
-  MJPG) to RGB. Settings → Privacy must allow desktop apps to use the camera; a refusal is reported as denied.
+  MJPG) to RGB. Settings → Privacy must allow desktop apps to use the camera; a refusal is reported as denied. With no
+  camera attached, "Use Camera" is dimmed and does not take a press.
 - The notification-area icon opens the quick panel next to the icon, on the work area's side of the taskbar (bottom,
   top, left or right) and on the taskbar's display; without the icon's bounds, at the bottom right of the primary
   display's work area. Over a bottom taskbar the panel's bottom edge stays put as its height changes. The panel has a
@@ -133,7 +135,8 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   follow `gtk-decoration-layout`; where the compositor also draws title bars on floating windows (Omarchy),
   `gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:'` removes GTK's.
 - Scanning: "Select on Screen" takes the Screenshot portal's interactive screenshot, whose area the desktop's own tool
-  picks (`slurp` on Hyprland). The camera goes through the Camera portal and PipeWire.
+  picks (`slurp` on Hyprland). The camera goes through the Camera portal and PipeWire. With no camera attached,
+  "Use Camera" is dimmed and does not take a press.
 - Tray: a StatusNotifierItem, which Plasma, Waybar and Quickshell show (GNOME needs the AppIndicator extension). A click
   opens the quick panel; closing the main window keeps Safay in the tray, and "Start in Tray" starts it there, when the
   desktop shows a tray (otherwise closing quits). Wayland lets no app place a window: on Hyprland the panel opens at the

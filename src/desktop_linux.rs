@@ -66,6 +66,8 @@ pub fn install(controller: Arc<Controller>, preview: bool) {
         language: signal(Language::default()),
     };
     DESKTOP.with(|slot| slot.set(Some(d)));
+    // Whether a camera is attached, off this thread, so Add Account can dim "Use Camera" before it opens.
+    std::thread::spawn(platform::camera::present);
     // The panel's menus in the app's color scheme, with the main window shown or not.
     platform::linux::follow_scheme();
 

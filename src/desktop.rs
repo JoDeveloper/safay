@@ -95,6 +95,8 @@ pub fn install(controller: Arc<Controller>, preview: bool) {
         notices: signal(0),
     };
     DESKTOP.with(|slot| slot.set(Some(d)));
+    // Whether a camera is attached, off this thread, so Add Account can dim "Use Camera" before it opens.
+    std::thread::spawn(platform::camera::present);
 
     // Debug builds: `SAFAY_PREVIEW_UPDATE=<version>` (and `SAFAY_PREVIEW_NOTES=<Markdown file>`) opens the update
     // window at launch, to see a version's notes as users will.

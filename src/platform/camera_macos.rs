@@ -62,6 +62,8 @@ struct Shared {
 }
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
 static FRAMES: AtomicU64 = AtomicU64::new(0);
+/// The last answer from [`present`]: `None` until a check has finished.
+static CACHED_PRESENT: Mutex<Option<bool>> = Mutex::new(None);
 
 struct Running {
     session: Retained<AVCaptureSession>,
@@ -93,6 +95,25 @@ define_class!(
 /// Whether this build can ask for the camera at all.
 fn has_usage_description() -> bool {
     NSBundle::mainBundle().objectForInfoDictionaryKey(&NSString::from_str("NSCameraUsageDescription")).is_some()
+}
+
+/// The last check, if one has finished. Add Account reads this so "Use Camera" can start dimmed.
+pub fn cached_present() -> Option<bool> {
+    *CACHED_PRESENT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether a camera is attached. The default video device is listed only: this does not open it or ask for permission.
+/// True when that cannot be told, so the card stays usable and opening reports the failure.
+pub fn present() -> bool {
+    // SAFETY: the media-type constant and the default-device query are valid on any thread; no session is started.
+    let found = unsafe {
+        match AVMediaTypeVideo {
+            Some(video) => AVCaptureDevice::defaultDeviceWithMediaType(video).is_some(),
+            None => true,
+        }
+    };
+    *CACHED_PRESENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+    found
 }
 
 /// Starts the camera (asking for access the first time). Results arrive through `poll()`.

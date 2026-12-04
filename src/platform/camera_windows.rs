@@ -1,7 +1,8 @@
 //! Windows camera scanning for "Use Camera" (NSH has no camera API). Media Foundation reads RGB frames on a worker
 //! thread; each becomes a small mirrored JPEG preview and, every few frames, a grayscale image for `rqrr`. The UI
 //! polls `poll()`. Nothing is written to disk, and `stop` releases the device. A desktop app uses the camera when
-//! Settings allows desktop apps to; a refusal is reported as denied. Each `start` is a session of its own: a reader
+//! Settings allows desktop apps to; a refusal is reported as denied. [`present`] lists cameras without opening one, so
+//! Add Account can dim "Use Camera" when none is attached. Each `start` is a session of its own: a reader
 //! from an earlier one stops at its next frame and leaves the new session's state alone.
 use base64::Engine;
 use safay_app::Zeroizing;
@@ -51,6 +52,8 @@ struct Shared {
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
 /// The last session started.
 static SESSIONS: AtomicU64 = AtomicU64::new(0);
+/// The last answer from [`present`]: `None` until a check has finished.
+static CACHED_PRESENT: Mutex<Option<bool>> = Mutex::new(None);
 
 fn with_shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut guard = SHARED.lock().unwrap_or_else(|e| e.into_inner());
@@ -92,22 +95,54 @@ fn denied(err: &windows::core::Error) -> bool {
     err.code().0 == 0x8007_0005u32 as i32
 }
 
-fn capture(session: u64) -> Result<(), CameraError> {
-    unsafe {
-        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
-            return Err(CameraError::Unavailable);
+/// The last check, if one has finished. Add Account reads this so "Use Camera" can start dimmed.
+pub fn cached_present() -> Option<bool> {
+    *CACHED_PRESENT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn remember(found: bool) -> bool {
+    *CACHED_PRESENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+    found
+}
+
+/// Whether a camera is attached. Lists video devices and does not open one or ask for permission.
+/// True when Settings hides them, or the check itself fails: the card stays usable and the press reports why.
+pub fn present() -> bool {
+    let found = (|| {
+        let _setup = SessionSetup::new().ok()?;
+        Some(!video_sources().ok()?.is_empty())
+    })()
+    .unwrap_or(true);
+    remember(found)
+}
+
+/// `CoInitializeEx` and `MFStartup` for this thread, released together.
+struct SessionSetup;
+impl SessionSetup {
+    fn new() -> Result<Self, CameraError> {
+        unsafe {
+            if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+                return Err(CameraError::Unavailable);
+            }
+            if MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET).is_err() {
+                CoUninitialize();
+                return Err(CameraError::Unavailable);
+            }
         }
-        let started = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET).is_ok();
-        let result = if started { read_frames(session) } else { Err(CameraError::Unavailable) };
-        if started {
+        Ok(Self)
+    }
+}
+impl Drop for SessionSetup {
+    fn drop(&mut self) {
+        unsafe {
             let _ = MFShutdown();
+            CoUninitialize();
         }
-        CoUninitialize();
-        result
     }
 }
 
-unsafe fn read_frames(session: u64) -> Result<(), CameraError> {
+/// Video capture devices, in the order Media Foundation returns them. Empty when none are attached.
+fn video_sources() -> Result<Vec<IMFActivate>, CameraError> {
     unsafe {
         let mut attributes = None;
         MFCreateAttributes(&mut attributes, 1).map_err(|_| CameraError::Unavailable)?;
@@ -117,17 +152,37 @@ unsafe fn read_frames(session: u64) -> Result<(), CameraError> {
             .map_err(|e| if denied(&e) { CameraError::Denied } else { CameraError::Unavailable })?;
         let mut activates: *mut Option<IMFActivate> = std::ptr::null_mut();
         let mut count = 0u32;
-        MFEnumDeviceSources(&attributes, &mut activates, &mut count)
-            .map_err(|e| if denied(&e) { CameraError::Denied } else { CameraError::Unavailable })?;
-        if count == 0 || activates.is_null() {
-            return Err(CameraError::Unavailable);
+        if let Err(error) = MFEnumDeviceSources(&attributes, &mut activates, &mut count) {
+            // No device is an empty list, the same as a successful enumeration of nothing. A refusal stays a refusal.
+            if error.code() == MF_E_NO_CAPTURE_DEVICES_AVAILABLE {
+                return Ok(Vec::new());
+            }
+            return Err(if denied(&error) { CameraError::Denied } else { CameraError::Unavailable });
         }
-        let chosen = (*activates).clone();
+        if activates.is_null() {
+            return Ok(Vec::new());
+        }
+        let mut list = Vec::with_capacity(count as usize);
         for i in 0..count {
-            std::ptr::drop_in_place(activates.add(i as usize));
+            let slot = activates.add(i as usize);
+            if let Some(activate) = (*slot).clone() {
+                list.push(activate);
+            }
+            std::ptr::drop_in_place(slot);
         }
         CoTaskMemFree(Some(activates.cast()));
-        let activate = chosen.ok_or(CameraError::Unavailable)?;
+        Ok(list)
+    }
+}
+
+fn capture(session: u64) -> Result<(), CameraError> {
+    let _setup = SessionSetup::new()?;
+    unsafe { read_frames(session) }
+}
+
+unsafe fn read_frames(session: u64) -> Result<(), CameraError> {
+    unsafe {
+        let activate = video_sources()?.into_iter().next().ok_or(CameraError::Unavailable)?;
         let source: IMFMediaSource =
             activate.ActivateObject().map_err(|e| if denied(&e) { CameraError::Denied } else { CameraError::Unavailable })?;
         // Cameras deliver NV12, YUY2 or MJPG; the reader's video processing converts them to the RGB32 asked for below.
@@ -267,6 +322,15 @@ fn preview(rows: &Rows, w: usize, h: usize) -> Zeroizing<Vec<u8>> {
         }
     }
     preview
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn presence_is_remembered() {
+        let found = super::present();
+        assert_eq!(super::cached_present(), Some(found));
+    }
 }
 
 fn jpeg(rgb: &[u8], w: usize, h: usize) -> Option<String> {

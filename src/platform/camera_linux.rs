@@ -46,6 +46,8 @@ struct Shared {
 }
 static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
 static FRAMES: AtomicU64 = AtomicU64::new(0);
+/// The last answer from [`present`]: `None` until a check has finished.
+static CACHED_PRESENT: Mutex<Option<bool>> = Mutex::new(None);
 /// Which session is current, and its stream once it plays. Both change under the one lock, so a session that finishes
 /// starting after `stop()` (or a newer `start()`) sees it and shuts itself down instead of keeping the camera on.
 static STREAM: Mutex<(u64, Option<Stream>)> = Mutex::new((0, None));
@@ -76,6 +78,23 @@ const HEIGHT: usize = 480;
 fn with_shared<R>(f: impl FnOnce(&mut Shared) -> R) -> R {
     let mut guard = SHARED.lock().unwrap_or_else(|e| e.into_inner());
     f(guard.get_or_insert_with(Shared::default))
+}
+
+/// The last check, if one has finished. Add Account reads this so "Use Camera" can start dimmed.
+pub fn cached_present() -> Option<bool> {
+    *CACHED_PRESENT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether the Camera portal reports a camera. Does not ask for access or open one.
+/// True when that cannot be told, so the card stays usable and opening reports the failure.
+pub fn present() -> bool {
+    use ashpd::desktop::camera::Camera;
+    let found = futures_executor::block_on(async {
+        let Ok(camera) = Camera::new().await else { return true };
+        camera.is_present().await.unwrap_or(true)
+    });
+    *CACHED_PRESENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(found);
+    found
 }
 
 /// Starts the camera (the portal asks for access the first time), closing any earlier one. Results arrive through
