@@ -118,7 +118,8 @@ Packages go to `build/` at the repository root (untracked), each system in a fol
 | `make release` | `build/dist/` | Notarized app, zip and DMG, update archive and manifest: what is published |
 
 Development packages for phones and tablets go there too. Both start in the phone interface (`src/mobile`); Android is
-supported from Android 12, and the iOS one runs in the simulator and, signed for development, on a device (not yet in a store).
+supported from Android 12, and the iOS one runs in the simulator and, signed for development, on a device. They are a
+separate app (`com.gicek.safay.debug`) beside the released one from the App Store or an APK.
 
 | Command | Output | Needs |
 |---|---|---|

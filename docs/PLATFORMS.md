@@ -1,9 +1,9 @@
 # Platforms
 
-macOS is the primary platform. Android has a phone interface of its own (`src/mobile`) over the same core and is
-supported from Android 12. iOS and iPadOS share that interface in the system's look and are released on the
-[App Store](https://apps.apple.com/app/id6840362118) for iOS 15 or later. Windows and Linux share every page and the whole core, but CI does not build
-them yet.
+macOS, Android, and iOS and iPadOS are released. Android and iOS share a phone and tablet interface of their own
+(`src/mobile`) over the same core, each in its system's look: Android 12 or later gets signed APKs with every release,
+and iOS 15 or later gets the [App Store](https://apps.apple.com/app/id6840362118). Windows and Linux share every desktop
+page and the whole core, but are not published and CI does not build them yet.
 Windows has run from development builds on Windows 11 (the rows marked yes), not yet on Windows 10 or from a release
 package; Linux has run end to end on one system (see [Linux details](#linux-details)). The parts below marked *coded* are written and untested
 on a real system. The interface shows a capability only where
@@ -15,17 +15,17 @@ on a real system. The interface shows a capability only where
 |---|---|---|---|---|---|
 | Vault, accounts, categories, codes, import and export | Yes | Yes | Coded | Yes (exports go to the share sheet) | Yes (exports go to the share sheet) |
 | Folder backup | Yes | Coded | Coded | — | — |
-| WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Synology: yes; WebDAV, Nextcloud: coded (the Keychain) |
-| Dropbox, OneDrive, Google Drive | Yes | Coded (sign-in in the browser) | Coded (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Dropbox and Google Drive: yes. OneDrive: coded (system sign-in session) |
-| iCloud | Yes | Listed, unavailable (CloudKit is Apple-only) | — | — | Yes (development packages so far) |
-| Touch ID / hardware-protected unlock | Touch ID | Windows Hello (a WebAuthn hmac-secret wraps the vault key) | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Coded: Face ID or Touch ID (a Secure Enclave key) |
-| Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Coded (logind, screensaver) | Yes (screen off) | Coded (device lock) |
+| WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Yes (the Keychain) |
+| Dropbox, OneDrive, Google Drive | Yes | Coded (sign-in in the browser) | Coded (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Yes (Dropbox app or the system's sign-in session) |
+| iCloud | Yes | Listed, unavailable (CloudKit is Apple-only) | — | — | Yes |
+| Touch ID / hardware-protected unlock | Touch ID | Windows Hello (a WebAuthn hmac-secret wraps the vault key) | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Face ID or Touch ID (a Secure Enclave key) |
+| Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Coded (logind, screensaver) | Yes (screen off) | Yes (device lock) |
 | Auto-lock on app input | Yes | Partial (input inside the page only) | Partial | Yes (also in the background) | Yes |
-| Secret clipboard | Yes | Coded (excluded from history and cloud clipboard) | Coded (password-manager hint, no PRIMARY) | Yes (marked sensitive, expires) | Coded (this device only, expires) |
+| Secret clipboard | Yes | Coded (excluded from history and cloud clipboard) | Coded (password-manager hint, no PRIMARY) | Yes (marked sensitive, expires) | Yes (this device only, expires) |
 | Menu bar / tray panel | Yes | Yes (the notification area) | Yes (StatusNotifierItem) | — | — |
 | Global shortcuts | Yes | Yes | Yes (the GlobalShortcuts portal) | — | — |
 | Launch at login, background launch | Yes | Yes (the Run key; "Start in Tray") | Yes (XDG autostart; "Start in Tray") | — | — |
-| Select a QR code on screen; camera | Yes | Yes (selection over a picture of each display; a Media Foundation camera) | Yes (the Screenshot and Camera portals) | Camera, and a photo from the gallery | Coded: camera; a photo from the library |
+| Select a QR code on screen; camera | Yes | Yes (selection over a picture of each display; a Media Foundation camera) | Yes (the Screenshot and Camera portals) | Camera, and a photo from the gallery | Camera, and a photo from the library |
 | Launchers (Alfred, Raycast, Tinycast) | Yes | — | — | — | — |
 | App updates | Yes (signed packages with an update source) | Coded (the app's folder) | Yes (the app's folder) | Google Play, or a newer APK | The App Store |
 
@@ -62,11 +62,10 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 
 ## iOS and iPadOS details
 
-- Built for the simulator (`make ios-simulator`) and checked there on iPhone 18 Pro and iPad Pro 11-inch (iOS 27.2):
-  every page of `previews/mobile.test.tsx`, light and dark.
-- On an iPhone (iOS 27, `make ios-run`): iCloud backup with silent pushes from other devices, Google Drive sign-in,
-  Synology, scanning a QR code with the camera, and the copied-code message. Face ID and Touch ID, the clipboard's
-  expiry and the cover in the background are coded and untried on a device.
+- Requires iOS 15 or later, on iPhone and iPad; released on the App Store, which installs and updates it. iCloud backup
+  uses CloudKit's Production environment there, with silent pushes from other devices.
+- Every page of `previews/mobile.test.tsx` is checked in the simulator (`make ios-simulator`) on iPhone 18 Pro and
+  iPad Pro 11-inch, light and dark; development packages run on a device with `make ios-run`.
 - Dropbox opens its installed app for sign-in. Web sign-ins open the system's sign-in session. A callback scheme NSH's session refuses (Google's, longer than its
   `MAX_SCHEME_LEN`) goes to `ASWebAuthenticationSession` directly (`platform::web_auth`).
 - UIKit supplies the navigation bar, swipe back, menus, sheets, switches, segmented controls and the category-name
