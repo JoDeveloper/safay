@@ -11,7 +11,9 @@ a development package given `SAFAY_UPDATE_URL`, carries NSH's updater files (`ns
 
 Linux and Windows packages are a folder (`Safay/`, the executable at its top) and its archive, named as the update
 manifest reads it: `Safay-<version>-linux-<arch>.tar.gz`, `Safay-<version>-windows-<arch>.zip`. The updater replaces
-that folder wherever the user unpacked it. Linux also gets `Safay-<version>-linux-<arch>.AppImage`, made of the same
+that folder wherever the user unpacked it. On Windows, when the Inno Setup 6 compiler is installed, the same folder
+is also packed as `Safay-<version>-windows-<arch>-setup.exe`, which installs for the current user and asks for the
+folder. Linux also gets `Safay-<version>-linux-<arch>.AppImage`, made of the same
 folder with `appimagetool` (`$APPIMAGETOOL`, else on `PATH`; a release requires it, a development package skips the
 image without it). An image cannot replace itself: it offers the next version's image as a download. A Linux release
 must run on glibc 2.39 (Ubuntu 24.04, Debian 13, Fedora 40 and newer): build it with `scripts/linux_build.py`, which
@@ -133,6 +135,88 @@ def write_updater(resources: Path, bundle_id: str, version: str, update_url: str
     public_key = os.environ.get("SAFAY_UPDATE_PUBLIC_KEY", UPDATE_PUBLIC_KEY)
     config = {"id": bundle_id, "version": version, "url": update_url, "publicKey": public_key}
     (resources / "assets/nsh-updater.json").write_text(json.dumps(config), encoding="utf-8")
+
+
+# One id for every Windows setup, so a newer installer upgrades the same per-user copy.
+WINDOWS_SETUP_ID = "{E4B7C2A1-9D58-4F63-A1E0-7C3B5D8F2A64}"
+
+
+def inno_compiler() -> Path | None:
+    """The Inno Setup 6 compiler, if it is installed."""
+    found = shutil.which("ISCC")
+    candidates = [Path(found)] if found else []
+    for key in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(key)
+        if base:
+            candidates.append(Path(base) / "Programs" / "Inno Setup 6" / "ISCC.exe")
+            candidates.append(Path(base) / "Inno Setup 6" / "ISCC.exe")
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def windows_setup(metadata: dict, folder: Path, out: Path) -> Path | None:
+    """A per-user setup exe of `folder`, written next to the zip. Without Inno Setup 6 the zip is the only package."""
+    compiler = inno_compiler()
+    if compiler is None:
+        print("note: Inno Setup 6 is not installed; no setup exe")
+        return None
+    version = metadata["version"]
+    name = metadata["name"]
+    filename = f"{name}-{version}-windows-{arch()}-setup"
+    info = version.split(".")
+    while len(info) < 4:
+        info.append("0")
+    script = f"""\
+[Setup]
+AppId={{{WINDOWS_SETUP_ID}}}
+AppName={name}
+AppVersion={version}
+AppPublisher={name}
+VersionInfoVersion={".".join(info[:4])}
+DefaultDirName={{localappdata}}\\Programs\\{name}
+DisableDirPage=no
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir={out.resolve()}
+OutputBaseFilename={filename}
+SetupIconFile={(root / "assets" / "windows" / "icon.ico").resolve()}
+UninstallDisplayIcon={{app}}\\safay.exe
+UninstallDisplayName={name}
+LicenseFile={(folder / "LICENSE").resolve()}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+MinVersion=10.0.17763
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+
+[Files]
+Source: "{folder.resolve()}\\*"; DestDir: "{{app}}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{{autoprograms}}\\{name}"; Filename: "{{app}}\\safay.exe"
+
+[Run]
+Filename: "{{app}}\\safay.exe"; Description: "Launch {name}"; Flags: nowait postinstall skipifsilent
+"""
+    with tempfile.NamedTemporaryFile("w", suffix=".iss", delete=False, encoding="utf-8") as handle:
+        handle.write(script)
+        iss = Path(handle.name)
+    try:
+        subprocess.run([str(compiler), str(iss)], check=True)
+    finally:
+        iss.unlink(missing_ok=True)
+    setup = out / f"{filename}.exe"
+    if not setup.is_file():
+        raise SystemExit(f"error: Inno Setup did not write {setup}")
+    return setup
 
 
 def bundle_id_of(metadata: dict, release: bool) -> str:
@@ -354,6 +438,8 @@ def main() -> None:
             for file in folder.rglob("*"):
                 if file.is_file():
                     output.write(file, file.relative_to(out))
+        if setup := windows_setup(metadata, folder, out):
+            print(setup)
     else:
         parser.error(f"Unsupported desktop host: {system}")
     print(archive)

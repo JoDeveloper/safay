@@ -111,7 +111,10 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   passkey replaces the earlier ones of the same app, which a changed password or a restored backup leaves behind.
   `--preview` uses passkeys of its own. If wrapping the key is canceled, Safay asks again after the next lock or when
   the switch is turned on. The tray panel stays open while its prompt is shown.
-- There is no installer or release package yet: `scripts/package.py` makes the folder and its zip, untested.
+- `scripts/package.py` writes the folder, `Safay-<version>-windows-<arch>.zip` (the update archive), and, when Inno
+  Setup 6 is installed, `Safay-<version>-windows-<arch>-setup.exe`. The setup installs for the current user, asks
+  where to put it, and suggests `%LOCALAPPDATA%\Programs\Safay`. Uninstalling leaves the vault in place. Neither
+  package has been run end to end.
 
 ## Linux details
 

@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ### Added
 
+- **Windows**: install Safay with a setup program and choose the folder it uses.
 - **Linux**: install Safay with one command from the README, or run it from a single AppImage file.
 
 ### Changed

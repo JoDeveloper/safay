@@ -20,7 +20,7 @@
   KWallet).
 - Windows: Visual Studio Build Tools with the "Desktop development with C++" workload and the Windows SDK. Building the
   NSH command-line tool also needs LLVM (`libclang` in `C:\Program Files\LLVM`, or `LIBCLANG_PATH` pointing at its
-  `bin`). The app runs on Windows 10, version 1809 or later.
+  `bin`). The setup exe also needs Inno Setup 6. The app runs on Windows 10, version 1809 or later.
 - Node.js 22 or later, only for the Raycast extension (`integrations/raycast`).
 
 Development builds optimize dependencies (including NSH and Argon2id) and leave Safay's own crates unoptimized; without
@@ -175,7 +175,9 @@ Release builds use the app ID `com.gicek.safay`; development builds use `com.gic
 directory, keychain items and provisioning profile. `python3 scripts/package.py --out <folder>` writes elsewhere. On
 Linux and Windows it writes, in `build/linux/` or `build/windows/`, the `Safay/` folder (the executable at its top)
 and its archive, `Safay-<version>-linux-<arch>.tar.gz` or `Safay-<version>-windows-<arch>.zip`, which is also the
-update archive.
+update archive. On Windows, with Inno Setup 6 installed, it also writes `Safay-<version>-windows-<arch>-setup.exe`,
+which installs that folder for the current user and asks where to put it. Uninstalling removes the program and leaves
+the vault.
 
 ### Local settings
 
