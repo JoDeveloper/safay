@@ -83,7 +83,7 @@ All screenshots use synthetic accounts.
 |---|---|
 | [Architecture](docs/ARCHITECTURE.md) | Crates, the session model, data on disk, backup and sync, networking, launchers |
 | [Security](SECURITY.md) | Threat model, cryptography, every network request, reporting a vulnerability |
-| [Platforms](docs/PLATFORMS.md) | What works on macOS, Windows, Linux and Android, and known issues |
+| [Platforms](docs/PLATFORMS.md) | What works on macOS, Windows, Linux, Android and iOS, and known issues |
 | [Development](docs/DEVELOPMENT.md) | Building, testing, packaging, signing and releasing |
 | [Design](docs/DESIGN.md) | Interface conventions and platform styles |
 | [Launcher integrations](integrations/README.md) | Alfred, Raycast and Tinycast |

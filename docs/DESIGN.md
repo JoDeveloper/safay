@@ -1,12 +1,12 @@
 # Interface design
 
 Safay is a compact, quiet desktop authenticator: the main task is finding an account and copying its current code.
-The visual language is an indigo accent taken from the icon's shield, adaptive compact cards, coloured monograms, codes in Atkinson Hyperlegible Mono,
+The visual language is an indigo accent taken from the icon's shield, adaptive compact cards, colored monograms, codes in Atkinson Hyperlegible Mono,
 ring countdowns and grouped settings.
 
 ## One layout, native on each platform
 
-Layout, information architecture and behaviour are the same everywhere. Geometry and colour follow each platform; they
+Layout, information architecture and behavior are the same everywhere. Geometry and color follow each platform; they
 are defined in `src/chrome.rs` and the three theme files, one per platform (`src/main.rs` loads it), and pages read them
 through `chrome::look()`, which affects appearance only — never capabilities. The accent is the same in all three.
 
@@ -18,10 +18,10 @@ through `chrome::look()`, which affects appearance only — never capabilities. 
 | Settings | Separate 760 × 520 window (⌘,) | Dialog over the main window | Dialog over the main window, titled in its sidebar |
 | Dialog titles | Leading edge | Leading edge | Leading edge, as the alerts' |
 
-## Colour and type
+## Color and type
 
-- Colours come only from theme tokens; source code has no colour constants (box shadows excepted: NSH takes a fixed
-  colour there, so they use low-opacity black).
+- Colors come only from theme tokens; source code has no color constants (box shadows excepted: NSH takes a fixed
+  color there, so they use low-opacity black).
 - Body and controls use the system font at 13 pt. Codes use Atkinson Hyperlegible Mono (bundled, OFL): 21 pt on cards,
   19 pt in the list, 26 pt in details, 14 pt in the menu bar panel. Revealed passwords and keys use the same monospaced
   face, which tells `1`, `l` and `I` apart.
@@ -63,7 +63,7 @@ through `chrome::look()`, which affects appearance only — never capabilities. 
 - **Verification**: with Touch ID set up, the system prompt comes first; Safay's own 360 pt dialog (master password,
   plus a button to retry Touch ID) appears only without Touch ID or when it did not verify.
 
-## Behaviour
+## Behavior
 
 - **Modals** share `components::modal_surface` and `scrim`: in dark mode the surface is a step lighter than the window
   with a hairline rim, over a 40 % black scrim. The scrim is a window-drag region, so the window can be moved while a
@@ -84,7 +84,7 @@ through `chrome::look()`, which affects appearance only — never capabilities. 
 - **Motion**: transitions are 160–240 ms ease-out (the welcome cards use a slight overshoot); every animation is
   skipped with Reduce Motion.
 - **Password and key fields** accept only Roman input sources on macOS.
-- When the window is inactive, sidebar selection and segmented controls turn grey (`chrome::window_active`).
+- When the window is inactive, sidebar selection and segmented controls turn gray (`chrome::window_active`).
 
 ## Windows and state
 

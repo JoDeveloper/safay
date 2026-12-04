@@ -80,7 +80,7 @@ authentication and signed distribution are checked by hand.
 - Use public RFC vectors and synthetic data only. Never use a real vault, key or production data directory.
 - Headless tests inject memory implementations of storage, keychain, network, clipboard and clock. NSH's own storage
   and network mocks do not intercept Safay's Rust I/O.
-- `golden/` is the behaviour baseline. Do not regenerate it; when behaviour changes on purpose, change the
+- `golden/` is the behavior baseline. Do not regenerate it; when behavior changes on purpose, change the
   implementation and the affected vectors in the same commit and say why.
 - Cloud backends are tested against `cloudset`'s in-memory WebDAV server and OAuth stubs, never the network.
 - `make preview` starts with an empty in-memory vault. The debug-only `previews/Demo*.tsx` entry points load a synthetic

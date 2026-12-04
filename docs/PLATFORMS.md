@@ -175,7 +175,7 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   own. Switches are on in the accent color rather than the system's green.
 - Opening the menu bar panel with its shortcut before the menu bar icon has ever been clicked places it at the top right
   of the display the pointer is on, not under the icon: NSH reports the icon's position only on clicks.
-- The menu bar panel and the desktop notice use flat colours rather than a blur material: NSH's window material has no
+- The menu bar panel and the desktop notice use flat colors rather than a blur material: NSH's window material has no
   rounded mask for transparent windows.
 
 ## Windows and Linux: next steps

@@ -17,7 +17,7 @@ Thank you for helping with Safay. Security issues go through [SECURITY.md](SECUR
 - **Platform features**: put operating-system code in `src/platform/`, expose it through `platform::supports`, and add
   a row to the table in [Architecture](docs/ARCHITECTURE.md#nsh-and-what-is-built-outside-it) when it fills a gap in
   NSH. Update [Platforms](docs/PLATFORMS.md).
-- **Core behaviour**: `crates/safay-core` is the only implementation of the formats and cryptography. If behaviour
+- **Core behavior**: `crates/safay-core` is the only implementation of the formats and cryptography. If behavior
   changes on purpose, update the affected `golden/` vectors in the same commit and explain why.
 - **Text**: English source strings are the keys. Add every new key to `locales/zh-Hans.json` and `locales/zh-Hant.json`;
   `locales/en.json` holds only keys whose English differs from the key. A release's notes in `CHANGELOG.md` are

@@ -12,7 +12,7 @@ application layer owns the single unlocked session; the interface is written wit
 | `crates/safay-core` | Vault format and encryption, TOTP, Steam Guard, and Battle.net codes, Base32, `otpauth://` and Google migration parsing, canonical account fields, search and masking, password rules, imports (Safay exports and other apps' backups and CSV exports, `import`), sync decisions, site-icon fetch planning. No I/O. |
 | `crates/safay-app` | The session and its controller, storage (`Repository`), preferences, sync and cloud backends, the launcher search index, the secret clipboard port. No UI and no implicit production I/O. |
 | `src/` | The NSH application: pages, components, the per-window `Store`, desktop windows, platform adapters. |
-| `golden/` | Behaviour baseline: JSON vectors every core change is checked against (`crates/safay-core/tests/golden.rs`). |
+| `golden/` | Behavior baseline: JSON vectors every core change is checked against (`crates/safay-core/tests/golden.rs`). |
 | `integrations/` | Launcher integrations: the Raycast/Tinycast extension and the Alfred workflow. |
 | `previews/` | Debug-only, in-memory entry points for UI tests and screenshots. |
 | `locales/`, `theme*.json`, `assets/` | Translations, design tokens per platform, fonts and images. |
