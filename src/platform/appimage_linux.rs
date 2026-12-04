@@ -56,14 +56,17 @@ pub fn register(app_id: &str, name: &str, schemes: &[String]) {
         (fs::read(&to).ok() == fs::read(&from).ok() || fs::copy(&from, &to).is_ok()).then_some(to)
     });
     let Some(text) = entry(app_id, name, image, schemes, icon.as_deref()) else { return };
+    // An unchanged entry was registered at an earlier launch: nothing is asked of the desktop then, so a launch runs no
+    // `xdg-mime` (a shell script each time).
+    if current.as_deref() == Some(text.as_str()) {
+        return;
+    }
     let unhandled: Vec<&String> = schemes.iter().filter(|scheme| !handled(scheme)).collect();
-    if current.as_deref() != Some(text.as_str()) {
-        if write_atomically(&path, &text).is_err() {
-            return;
-        }
-        if dir.join("mimeinfo.cache").exists() {
-            let _ = std::process::Command::new("update-desktop-database").arg(&dir).status();
-        }
+    if write_atomically(&path, &text).is_err() {
+        return;
+    }
+    if dir.join("mimeinfo.cache").exists() {
+        let _ = std::process::Command::new("update-desktop-database").arg(&dir).status();
     }
     for scheme in unhandled {
         let _ = std::process::Command::new("xdg-mime")

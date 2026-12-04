@@ -43,6 +43,9 @@ pub fn configure(controller: Arc<Controller>) {
                     .await
                     .ok()
                     .and_then(|reply| reply.child_value(0).str().map(str::to_owned));
+                // "Active" counts only on this session's own object: with every session's signals, another one (an SSH
+                // login, another user's) going inactive says nothing about this one.
+                let own_session = session.is_some();
                 for (interface, member, path) in [
                     ("org.freedesktop.login1.Session", "Lock", session.as_deref()),
                     ("org.freedesktop.login1.Manager", "PrepareForSleep", Some("/org/freedesktop/login1")),
@@ -66,7 +69,7 @@ pub fn configure(controller: Arc<Controller>) {
                                     .is_some_and(|(_, values, _)| {
                                         let value = |name: &str| values.get(name).and_then(|value| value.get::<bool>());
                                         // Locked, or another session (a switch to another user) took the seat.
-                                        value("LockedHint") == Some(true) || value("Active") == Some(false)
+                                        value("LockedHint") == Some(true) || (own_session && value("Active") == Some(false))
                                     }),
                                 _ => false,
                             };
