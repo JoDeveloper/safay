@@ -4,8 +4,8 @@ macOS, Android, and iOS and iPadOS are released. Android and iOS share a phone a
 (`src/mobile`) over the same core, each in its system's look: Android 12 or later gets signed APKs with every release,
 and iOS 15 or later gets the [App Store](https://apps.apple.com/app/id6840362118). Windows and Linux share every desktop
 page and the whole core. Linux (x86-64) is released as an AppImage with an install script and has run end to end on one
-system (see [Linux details](#linux-details)). Windows is not published: it has run from development builds on Windows
-11 (the rows marked yes), not yet on Windows 10 or from a release package. CI builds neither yet. The parts below
+system (see [Linux details](#linux-details)). Windows is not published: it has been verified on Windows 11 across development and release packages (the rows marked
+yes), not yet on Windows 10. CI builds neither yet. The parts below
 marked *coded* are written and untested on a real system. The interface shows a capability only where
 `platform::supports` (in `src/platform/mod.rs`) says the platform has it.
 
@@ -14,20 +14,20 @@ marked *coded* are written and untested on a real system. The interface shows a 
 | Capability | macOS | Windows | Linux | Android | iOS |
 |---|---|---|---|---|---|
 | Vault, accounts, categories, codes, import and export | Yes | Yes | Yes | Yes (exports go to the share sheet) | Yes (exports go to the share sheet) |
-| Folder backup | Yes | Coded | Yes | — | — |
-| WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Yes (the Keychain) |
+| Folder backup | Yes | Yes | Yes | — | — |
+| WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager verified) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Yes (the Keychain) |
 | Dropbox, OneDrive, Google Drive | Yes | Coded (sign-in in the browser) | Coded (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Yes (Dropbox app or the system's sign-in session) |
 | iCloud | Yes | — | — | — | Yes |
 | Touch ID / hardware-protected unlock | Touch ID | Windows Hello (a WebAuthn hmac-secret wraps the vault key) | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Face ID or Touch ID (a Secure Enclave key) |
 | Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Screen lock: yes (Hyprland's session lock; logind and the screensaver services elsewhere). Sleep, user switch: coded (logind) | Yes (screen off) | Yes (device lock) |
-| Auto-lock on app input | Yes | Partial (input inside the page only) | Yes | Yes (also in the background) | Yes |
-| Secret clipboard | Yes | Coded (excluded from history and cloud clipboard) | Yes (password-manager hint, no PRIMARY, expires) | Yes (marked sensitive, expires) | Yes (this device only, expires) |
+| Auto-lock on app input | Yes | Yes | Yes | Yes (also in the background) | Yes |
+| Secret clipboard | Yes | Yes (excluded from history and cloud clipboard, expires) | Yes (password-manager hint, no PRIMARY, expires) | Yes (marked sensitive, expires) | Yes (this device only, expires) |
 | Menu bar / tray panel | Yes | Yes (the notification area) | Yes (StatusNotifierItem) | — | — |
 | Global shortcuts | Yes | Yes | Yes (the GlobalShortcuts portal) | — | — |
 | Launch at login, background launch | Yes | Yes (the Run key; "Start in Tray") | Yes (XDG autostart; "Start in Tray") | — | — |
 | Select a QR code on screen; camera | Yes | Yes (selection over a picture of each display; a Media Foundation camera) | Yes (the Screenshot and Camera portals) | Camera, and a photo from the gallery | Camera, and a photo from the library |
 | Launchers (Alfred, Raycast, Tinycast) | Yes | — | — | — | — |
-| App updates | Yes (signed packages with an update source) | Coded (the app's folder) | Yes (the app's folder) | Google Play, or a newer APK | The App Store |
+| App updates | Yes (signed packages with an update source) | Yes (the app's folder) | Yes (the app's folder) | Google Play, or a newer APK | The App Store |
 
 On Windows and Linux, Settings opens as a dialog over the main window; macOS uses its own window.
 
@@ -86,6 +86,12 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 
 ## Windows details
 
+- Checked on Windows 11 (x86-64): the full workspace test suite, `nsh test --target windows`, Credential Manager round
+  trips, secret clipboard history/cloud exclusion and expiry, screen capture, the thread-local input hook
+  (`platform::windows::track_input`), WTS session-notification window registration, single-instance `WM_COPYDATA`
+  hand-over, update-restart process waiting (`wait_for_replaced`), development and release packaging
+  (`scripts/package.py`), the Inno Setup installer (fresh install, in-place upgrade and uninstall leaving the vault), and
+  local end-to-end self-update including leftover cleanup and read-only folder fallback.
 - Requires Windows 10, version 1809 or later, including Windows 11. The executable's subsystem is Windows 10, so Windows
   8.1 and earlier refuse to start it; a Windows 10 build before 1809 starts and then stops with a message. That build is
   the one NSH's Win32 backend needs. It has not been run end to end on Windows 10.
@@ -115,8 +121,9 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   the switch is turned on. The tray panel stays open while its prompt is shown.
 - `scripts/package.py` writes the folder, `Safay-<version>-windows-<arch>.zip` (the update archive), and, when Inno
   Setup 6 is installed, `Safay-<version>-windows-<arch>-setup.exe`. The setup installs for the current user, asks
-  where to put it, and suggests `%LOCALAPPDATA%\Programs\Safay`. Uninstalling leaves the vault in place. Neither
-  package has been run end to end.
+  where to put it, and suggests `%LOCALAPPDATA%\Programs\Safay`. Uninstalling leaves the vault in place. Self-updates
+  replace the installed folder entry by entry where the user can write, clean up the replaced executable on the next
+  start, and offer a download instead when installed in a read-only location.
 
 ## Linux details
 
@@ -189,8 +196,8 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 1. Run the build and `nsh test --target windows` on a real Windows 10 system, and Linux on GNOME and KDE; check the title
    bar areas and window chrome.
 2. Store shortcuts in a platform-neutral form (today they are macOS key codes and Carbon modifiers).
-3. Verify lock events, the clipboard, file dialogs and backup folders under sync clients on Windows, GNOME and KDE.
-4. Windows: update a release package end to end (its folder is replaced entry by entry; the restarted Safay waits for
-   the old process, `platform::windows::wait_for_replaced`).
+3. Verify real sleep, screen lock and user switch events, file dialogs and backup folders under sync clients on Windows,
+   and lock events, the clipboard, file dialogs and backup folders under sync clients on GNOME and KDE.
+4. Windows: decide on Authenticode signing and test updating a published release package from the live update manifest.
 5. Sign in to Dropbox, OneDrive and Google Drive with Safay's client IDs on both systems; on Windows, the callback
    schemes are registered under `HKCU\Software\Classes` and a second launch hands its link over (`platform::windows`).

@@ -115,10 +115,14 @@ pub fn copy(
                 EmptyClipboard();
                 return Err(Error::Storage);
             }
-            count = GetClipboardSequenceNumber();
             Ok(())
         })();
         CloseClipboard();
+        // Read after `CloseClipboard`: Windows synthesizes compatible text formats (CF_TEXT, CF_OEMTEXT, CF_LOCALE)
+        // on close, which advances the clipboard sequence number.
+        if result.is_ok() {
+            count = GetClipboardSequenceNumber();
+        }
         result
     })?;
     windows_expiry(count, ttl);
@@ -232,11 +236,18 @@ fn windows_expiry(sequence: u32, ttl: Duration) {
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                         if let Some((count, _)) = pending.take() {
                             unsafe {
-                                if GetClipboardSequenceNumber() == count && OpenClipboard(std::ptr::null_mut()) != 0 {
-                                    if GetClipboardSequenceNumber() == count {
-                                        EmptyClipboard();
+                                for _ in 0..5 {
+                                    if GetClipboardSequenceNumber() != count {
+                                        break;
                                     }
-                                    CloseClipboard();
+                                    if OpenClipboard(std::ptr::null_mut()) != 0 {
+                                        if GetClipboardSequenceNumber() == count {
+                                            EmptyClipboard();
+                                        }
+                                        CloseClipboard();
+                                        break;
+                                    }
+                                    std::thread::sleep(Duration::from_millis(10));
                                 }
                             }
                         }
@@ -248,4 +259,98 @@ fn windows_expiry(sequence: u32, ttl: Duration) {
         tx
     });
     let _ = sender.send((sequence, ttl));
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::System::{DataExchange::*, Memory::*, Ole::CF_UNICODETEXT};
+
+    /// Verifies Windows secret-clipboard markers (`CanIncludeInClipboardHistory = 0`,
+    /// `CanUploadToCloudClipboard = 0`), TTL expiry clearing, and non-clobbering when another write
+    /// supersedes ours. Not run by default as it uses the real system clipboard:
+    /// `cargo test -- --ignored secret_clipboard_marks_and_expires_on_windows`.
+    #[test]
+    #[ignore = "uses the system clipboard"]
+    fn secret_clipboard_marks_and_expires_on_windows() {
+        unsafe fn read_u32_format(name: &str) -> Option<u32> {
+            let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+            let format = unsafe { RegisterClipboardFormatW(wide.as_ptr()) };
+            if format == 0 || unsafe { IsClipboardFormatAvailable(format) } == 0 {
+                return None;
+            }
+            let handle = unsafe { GetClipboardData(format) };
+            if handle.is_null() {
+                return None;
+            }
+            let ptr = unsafe { GlobalLock(handle) } as *const u8;
+            if ptr.is_null() {
+                return None;
+            }
+            let mut bytes = [0u8; 4];
+            unsafe {
+                std::ptr::copy_nonoverlapping(ptr, bytes.as_mut_ptr(), 4);
+                GlobalUnlock(handle);
+            }
+            Some(u32::from_ne_bytes(bytes))
+        }
+        unsafe fn put(format: u32, bytes: &[u8]) {
+            unsafe {
+                let mem = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
+                assert!(!mem.is_null());
+                let dst = GlobalLock(mem);
+                assert!(!dst.is_null());
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst.cast::<u8>(), bytes.len());
+                GlobalUnlock(mem);
+                assert!(!SetClipboardData(format, mem).is_null());
+            }
+        }
+        unsafe {
+            assert_ne!(OpenClipboard(std::ptr::null_mut()), 0, "OpenClipboard must succeed");
+            assert_ne!(EmptyClipboard(), 0);
+            for name in ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
+                let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+                let format = RegisterClipboardFormatW(wide.as_ptr());
+                assert_ne!(format, 0);
+                put(format, &0u32.to_ne_bytes());
+            }
+            let units: Vec<u16> = "123456".encode_utf16().chain(Some(0)).collect();
+            let bytes = std::slice::from_raw_parts(units.as_ptr().cast::<u8>(), units.len() * 2);
+            put(u32::from(CF_UNICODETEXT), bytes);
+            assert_eq!(read_u32_format("CanIncludeInClipboardHistory"), Some(0));
+            assert_eq!(read_u32_format("CanUploadToCloudClipboard"), Some(0));
+            assert_ne!(IsClipboardFormatAvailable(u32::from(CF_UNICODETEXT)), 0);
+            CloseClipboard();
+            let seq = GetClipboardSequenceNumber();
+
+            // Schedule expiry and verify the clipboard is cleared automatically after TTL.
+            windows_expiry(seq, Duration::from_millis(250));
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(IsClipboardFormatAvailable(u32::from(CF_UNICODETEXT)), 0, "clipboard must clear on TTL");
+
+            // Schedule expiry again, then supersede with another copy before TTL: our expiry must not clear it.
+            assert_ne!(OpenClipboard(std::ptr::null_mut()), 0);
+            assert_ne!(EmptyClipboard(), 0);
+            put(u32::from(CF_UNICODETEXT), bytes);
+            CloseClipboard();
+            let seq2 = GetClipboardSequenceNumber();
+            windows_expiry(seq2, Duration::from_millis(250));
+
+            assert_ne!(OpenClipboard(std::ptr::null_mut()), 0);
+            assert_ne!(EmptyClipboard(), 0);
+            let other: Vec<u16> = "keep-me".encode_utf16().chain(Some(0)).collect();
+            let other_bytes = std::slice::from_raw_parts(other.as_ptr().cast::<u8>(), other.len() * 2);
+            put(u32::from(CF_UNICODETEXT), other_bytes);
+            CloseClipboard();
+
+            std::thread::sleep(Duration::from_millis(450));
+            assert_ne!(IsClipboardFormatAvailable(u32::from(CF_UNICODETEXT)), 0, "superseded clipboard must not be cleared");
+
+            // Clean up synthetic test text.
+            if OpenClipboard(std::ptr::null_mut()) != 0 {
+                EmptyClipboard();
+                CloseClipboard();
+            }
+        }
+    }
 }

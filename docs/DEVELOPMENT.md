@@ -118,6 +118,8 @@ Packages go to `build/` at the repository root (untracked), each system in a fol
 | `make release` | `build/dist/` | Notarized app, zip and DMG, update archive and manifest: what is published |
 | `make package` (Linux) | `build/linux/debug/Safay/`, `Safay-<version>-linux-<arch>.tar.gz`, and `.AppImage` when `appimagetool` is installed | Development package (`com.gicek.safay.debug`) |
 | `python3 scripts/linux_build.py` (Linux) | `build/dist/Safay-<version>-linux-<arch>.tar.gz` and `.AppImage` | Release archive (also the update archive) and AppImage, built in an Ubuntu 24.04 container (Docker or Podman) |
+| `python scripts/package.py` (Windows) | `build/windows/debug/Safay/`, `Safay-<version>-windows-<arch>.zip`, and `-setup.exe` when Inno Setup 6 is installed | Development package (`com.gicek.safay.debug`); pass `--release` for `build/windows/release/` |
+| `python scripts/release.py` (Windows) | `build/dist/Safay-<version>-windows-<arch>.zip`, `-setup.exe` (when Inno Setup 6 is installed) and `-windows.env` | Release archive (also the update archive) and per-user setup exe |
 
 Development packages for phones and tablets go there too. Both start in the phone interface (`src/mobile`); Android is
 supported from Android 12, and the iOS one runs in the simulator and, signed for development, on a device. They are a

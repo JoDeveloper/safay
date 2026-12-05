@@ -97,6 +97,8 @@ fn main() -> impl std::process::Termination {
     safay::platform::automation::install(controller.clone());
     #[cfg(target_os = "windows")]
     safay::platform::windows::observe(controller.clone());
+    #[cfg(target_os = "windows")]
+    let _input_guard = safay::platform::windows::track_input(controller.clone());
     if safay::install_controller(controller.clone(), preview).is_err() {
         std::process::exit(1)
     }

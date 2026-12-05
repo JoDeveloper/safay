@@ -164,13 +164,15 @@ def windows_setup(metadata: dict, folder: Path, out: Path) -> Path | None:
         return None
     version = metadata["version"]
     name = metadata["name"]
-    filename = f"{name}-{version}-windows-{arch()}-setup"
+    target_arch = arch()
+    filename = f"{name}-{version}-windows-{target_arch}-setup"
+    inno_arch = "arm64" if target_arch == "aarch64" else "x64compatible"
     info = version.split(".")
     while len(info) < 4:
         info.append("0")
     script = f"""\
 [Setup]
-AppId={{{WINDOWS_SETUP_ID}}}
+AppId={{{WINDOWS_SETUP_ID}
 AppName={name}
 AppVersion={version}
 AppPublisher={name}
@@ -179,8 +181,8 @@ DefaultDirName={{localappdata}}\\Programs\\{name}
 DisableDirPage=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={inno_arch}
+ArchitecturesInstallIn64BitMode={inno_arch}
 OutputDir={out.resolve()}
 OutputBaseFilename={filename}
 SetupIconFile={(root / "assets" / "windows" / "icon.ico").resolve()}

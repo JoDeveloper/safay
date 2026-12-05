@@ -597,6 +597,125 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
+    #[cfg(windows)]
+    fn zip_archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        fn crc32(data: &[u8]) -> u32 {
+            let mut crc = 0xffff_ffffu32;
+            for &byte in data {
+                crc ^= u32::from(byte);
+                for _ in 0..8 {
+                    let mask = (crc & 1).wrapping_neg();
+                    crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+                }
+            }
+            !crc
+        }
+        let mut out = Vec::new();
+        let mut central = Vec::new();
+        for (name, data) in entries {
+            let name = name.as_bytes();
+            let offset = out.len() as u32;
+            let crc = crc32(data);
+            let len = data.len() as u32;
+            // Local file header (method 0: store).
+            out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+            out.extend_from_slice(&20u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&crc.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+            out.extend_from_slice(&len.to_le_bytes());
+            out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(name);
+            out.extend_from_slice(data);
+            // Central directory header.
+            central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&20u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&crc.to_le_bytes());
+            central.extend_from_slice(&len.to_le_bytes());
+            central.extend_from_slice(&len.to_le_bytes());
+            central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u16.to_le_bytes());
+            central.extend_from_slice(&0u32.to_le_bytes());
+            central.extend_from_slice(&offset.to_le_bytes());
+            central.extend_from_slice(name);
+        }
+        let cd_offset = out.len() as u32;
+        let cd_size = central.len() as u32;
+        out.extend_from_slice(&central);
+        // End of central directory record.
+        out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_offset.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_download_is_staged_at_once_and_replaces_the_app_only_when_installed() {
+        let (secret, public) = keys();
+        let dir = temp_dir("staged");
+        let archive = zip_archive(&[("App/safay.exe", b"new"), ("App/assets/note.txt", b"v2")]);
+        let root = dir.join("installed/App");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("safay.exe"), "old").unwrap();
+        let installation = Installation::directory(&root, &root.join("safay.exe")).unwrap();
+        let downloads = dir.join("downloads");
+        let u =
+            Updater::new(config(&public), Some(installation), downloads.clone(), Arc::new(server(&secret, "0.2.0", &archive, &archive)));
+        assert!(matches!(u.check(), Phase::Available { .. }));
+        assert_eq!(u.download(), Phase::Ready { version: "0.2.0".into() });
+        // Unpacked and checked beside the app; the archive is gone and the app untouched.
+        assert_eq!(fs::read_dir(&downloads).unwrap().count(), 0);
+        assert_eq!(fs::read_to_string(root.join("safay.exe")).unwrap(), "old");
+        u.install_on_quit();
+        assert_eq!(fs::read_to_string(root.join("safay.exe")).unwrap(), "new");
+        assert_eq!(fs::read_to_string(root.join("assets/note.txt")).unwrap(), "v2");
+        // Installed once: nothing is left to install.
+        assert_eq!(u.install(), Err(Failure::Install));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_update_that_is_not_the_app_fails_before_the_quit() {
+        let (secret, public) = keys();
+        let dir = temp_dir("not-the-app");
+        // No .exe in the archive: Windows requires one executable.
+        let archive = zip_archive(&[("App/readme.txt", b"not an executable")]);
+        let root = dir.join("installed/App");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("safay.exe"), "old").unwrap();
+        let installation = Installation::directory(&root, &root.join("safay.exe")).unwrap();
+        let u = Updater::new(
+            config(&public),
+            Some(installation),
+            dir.join("downloads"),
+            Arc::new(server(&secret, "0.2.0", &archive, &archive)),
+        );
+        assert!(matches!(u.check(), Phase::Available { .. }));
+        assert_eq!(u.download(), Phase::Failed(Failure::Install));
+        u.install_on_quit();
+        assert_eq!(fs::read_to_string(root.join("safay.exe")).unwrap(), "old");
+        let _ = fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn same_or_older_versions_are_up_to_date() {
         let (secret, public) = keys();

@@ -13,7 +13,8 @@ build's own.
 Outputs in build/dist/: on macOS `Safay.app` (notarized and stapled), `Safay-<version>.dmg` (first installs),
 `Safay-<version>-macos-<arch>.zip` (the stapled app) and `Safay-<version>-macos-<arch>.tar.gz` (the update archive); on
 Linux `Safay-<version>-linux-<arch>.tar.gz` and `Safay-<version>-linux-<arch>.AppImage` (not in the manifest), on
-Windows `Safay-<version>-windows-<arch>.zip`; `latest.json` and `latest.json.sig` (with an update source and the key;
+Windows `Safay-<version>-windows-<arch>.zip` and (when Inno Setup 6 is installed)
+`Safay-<version>-windows-<arch>-setup.exe` (not in the manifest); `latest.json` and `latest.json.sig` (with an update source and the key;
 publish them next to the archives, or under `download_url_prefix`), and `Safay-<version>-<os>.env` (version, build,
 hashes, what was done). A release removes only its own system's earlier outputs and the manifest, so the files copied
 from the others stay.
@@ -155,7 +156,7 @@ def release_package(metadata: dict, version: str, build: str, system: str, dist:
         if len(updates) != 1:
             raise SystemExit(f"error: expected one {system} archive from scripts/package.py, found {[p.name for p in built]}")
         dist.mkdir(parents=True, exist_ok=True)
-        # The update archive, and on Linux the AppImage beside it.
+        # The update archive, and beside it the Linux AppImage or Windows setup exe.
         for path in built:
             shutil.move(path, dist / path.name)
         archive = dist / updates[0].name

@@ -324,15 +324,6 @@ fn preview(rows: &Rows, w: usize, h: usize) -> Zeroizing<Vec<u8>> {
     preview
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn presence_is_remembered() {
-        let found = super::present();
-        assert_eq!(super::cached_present(), Some(found));
-    }
-}
-
 fn jpeg(rgb: &[u8], w: usize, h: usize) -> Option<String> {
     if w == 0 || h == 0 || rgb.len() < w * h * 3 {
         return None;
@@ -341,4 +332,13 @@ fn jpeg(rgb: &[u8], w: usize, h: usize) -> Option<String> {
     let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 70);
     image::ImageEncoder::write_image(encoder, rgb, w as u32, h as u32, image::ExtendedColorType::Rgb8).ok()?;
     Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(out)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn presence_is_remembered() {
+        let found = super::present();
+        assert_eq!(super::cached_present(), Some(found));
+    }
 }
