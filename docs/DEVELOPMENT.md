@@ -54,7 +54,7 @@ NSH's agent skills (`nsh`, `nsh-design-guides`) are not vendored. Coding agents 
 |---|---|
 | `make preview` | Run with an in-memory vault and credential store; nothing is written, discarded on quit |
 | `make run` | Run with the real local vault (development app ID, so release data is untouched) |
-| `make ci` | Formatting, clippy, `cargo test`, `nsh check`, headless and native UI tests — the CI sequence (CI runs it on macOS) |
+| `make ci` | Formatting, clippy, `cargo test`, `nsh check`, headless and native UI tests — the CI sequence (CI runs it on macOS, Windows and Linux) |
 | `make all` | `make ci`, then the development package |
 | `make lint` | Clippy with warnings as errors; checks generated launcher files are current and that the app links NSH's `svg` feature |
 | `make test` / `test-ui` / `test-native` | Rust tests; NSH headless UI tests; NSH tests on this host's native backend |
@@ -226,6 +226,31 @@ on. Without it they use the `[google]` client like macOS.
   container; the tracked `nsh.json` stays without them for the simulator.
 - `Safay.app/Contents/MacOS/Safay --icloud-check` prints the CloudKit account status of a signed package without
   opening the vault.
+
+### Windows signing (SignPath Foundation)
+
+Windows release packages use Authenticode signing through [SignPath Foundation](https://signpath.org) on GitHub
+Actions (`.github/workflows/windows-release.yml`). To satisfy SignPath Origin Verification, the workflow runs on
+GitHub-hosted Windows runners without cross-run build caches and signs in two stages:
+
+1. Build `safay.exe` (with `RT_VERSION` metadata embedded by `build.rs`: `ProductName = "Safay"`,
+   `ProductVersion = <version>`), upload it as an artifact, and sign it with artifact configuration `safay-exe`
+   (`.signpath/safay-exe.xml`).
+2. Package the signed `safay.exe` into `Safay-<version>-windows-x86_64.zip` and `Safay-<version>-windows-x86_64-setup.exe`
+   (`scripts/package.py --release --exe <signed>`), then sign the installer with artifact configuration `safay-installer`
+   (`.signpath/safay-installer.xml`).
+
+Configure these repository settings in GitHub once SignPath Foundation approves the project:
+
+- Secret `SIGNPATH_API_TOKEN`: API token of a SignPath submitter account.
+- Variable `SIGNPATH_ORGANIZATION_ID`: SignPath organization UUID.
+- Variable `SIGNPATH_PROJECT_SLUG`: SignPath project slug (defaults to `safay`).
+- In SignPath's GitHub Trusted Build System policy, require GitHub-hosted runners (`require_github_hosted: true`),
+  disallow re-runs (`disallow_reruns: true`), restrict `release-signing` to the default branch, and require manual
+  approval on every release signing request.
+
+Use `signing_policy = none` in `workflow_dispatch` to produce an unsigned Windows release package before SignPath
+onboarding is complete, or `test-signing` to validate the signing pipeline with a test certificate.
 
 ### Releases and updates
 

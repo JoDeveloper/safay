@@ -83,12 +83,11 @@ fn nsh_revision() {
         }
     }
 }
-/// Windows (MSVC): the app's icon as the executable's first icon group (`RT_GROUP_ICON` 1), which NSH's window class
-/// loads (`LoadIconW(hinstance, 1)`) and Explorer, the taskbar and shortcuts show. NSH's own packager writes the same
-/// resource into its runner; Safay builds its executable with cargo, so the icon is linked in as a compiled resource
-/// file (`.res`), which the MSVC linker takes directly. Its images come from `assets/windows/icon.ico`
-/// (`scripts/windows_icons.py`), each an `RT_ICON` 1, 2, ...
-fn windows_icon() {
+/// Windows (MSVC): embeds the application icon (`RT_GROUP_ICON` 1) and `VS_VERSION_INFO` (`RT_VERSION` 1) into a
+/// compiled resource file (`.res`) that the MSVC linker takes directly, with no `rc.exe` dependency. The icon images
+/// come from `assets/windows/icon.ico` (`scripts/windows_icons.py`); the version block sets `ProductName`,
+/// `ProductVersion`, `FileVersion`, and related PE metadata required by Explorer and Authenticode signing policies.
+fn windows_resources() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;
     }
@@ -96,6 +95,7 @@ fn windows_icon() {
     println!("cargo:rerun-if-changed={icon}");
     const RT_ICON: u16 = 3;
     const RT_GROUP_ICON: u16 = 14;
+    const RT_VERSION: u16 = 16;
     let file = fs::read(icon).expect("assets/windows/icon.ico (scripts/windows_icons.py)");
     let u16_at = |at: usize| u16::from_le_bytes([file[at], file[at + 1]]);
     let u32_at = |at: usize| u32::from_le_bytes([file[at], file[at + 1], file[at + 2], file[at + 3]]);
@@ -128,14 +128,93 @@ fn windows_icon() {
         res.extend_from_slice(data);
         res.resize(res.len().next_multiple_of(4), 0);
     }
+    fn utf16z(text: &str) -> Vec<u8> {
+        text.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect()
+    }
+    fn pad4(buf: &mut Vec<u8>) {
+        buf.resize(buf.len().next_multiple_of(4), 0);
+    }
+    fn version_block(key: &str, value: &[u8], value_len_field: u16, is_text: bool, children: &[Vec<u8>]) -> Vec<u8> {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&value_len_field.to_le_bytes());
+        buf.extend_from_slice(&(if is_text { 1u16 } else { 0u16 }).to_le_bytes());
+        buf.extend_from_slice(&utf16z(key));
+        if !value.is_empty() || !children.is_empty() {
+            pad4(&mut buf);
+        }
+        buf.extend_from_slice(value);
+        for (i, child) in children.iter().enumerate() {
+            if i == 0 {
+                pad4(&mut buf);
+            }
+            buf.extend_from_slice(child);
+            if i + 1 < children.len() {
+                pad4(&mut buf);
+            }
+        }
+        let len = u16::try_from(buf.len()).expect("VS_VERSIONINFO block fits in u16");
+        buf[0..2].copy_from_slice(&len.to_le_bytes());
+        buf
+    }
+    fn version_info(version: &str) -> Vec<u8> {
+        let mut nums = version.split('.').map(|p| p.parse::<u16>().unwrap_or(0));
+        let (major, minor, patch, build) =
+            (nums.next().unwrap_or(0), nums.next().unwrap_or(0), nums.next().unwrap_or(0), nums.next().unwrap_or(0));
+        let ver_ms = (u32::from(major) << 16) | u32::from(minor);
+        let ver_ls = (u32::from(patch) << 16) | u32::from(build);
+        let mut fixed = Vec::with_capacity(52);
+        for word in [
+            0xFEEF_04BDu32, // dwSignature
+            0x0001_0000,    // dwStrucVersion
+            ver_ms,         // dwFileVersionMS
+            ver_ls,         // dwFileVersionLS
+            ver_ms,         // dwProductVersionMS
+            ver_ls,         // dwProductVersionLS
+            0x0000_003F,    // dwFileFlagsMask
+            0x0000_0000,    // dwFileFlags
+            0x0004_0004,    // dwFileOS (VOS_NT_WINDOWS32)
+            0x0000_0001,    // dwFileType (VFT_APP)
+            0x0000_0000,    // dwFileSubtype
+            0x0000_0000,    // dwFileDateMS
+            0x0000_0000,    // dwFileDateLS
+        ] {
+            fixed.extend_from_slice(&word.to_le_bytes());
+        }
+        let strings: Vec<Vec<u8>> = [
+            ("CompanyName", "Safay"),
+            ("FileDescription", "Safay"),
+            ("FileVersion", version),
+            ("InternalName", "safay"),
+            ("LegalCopyright", "Copyright (c) 2026 gicek.com"),
+            ("OriginalFilename", "safay.exe"),
+            ("ProductName", "Safay"),
+            ("ProductVersion", version),
+        ]
+        .into_iter()
+        .map(|(k, v)| {
+            let val = utf16z(v);
+            version_block(k, &val, (val.len() / 2) as u16, true, &[])
+        })
+        .collect();
+        let table = version_block("040904b0", &[], 0, true, &strings);
+        let string_file_info = version_block("StringFileInfo", &[], 0, true, &[table]);
+        let translation = [0x09u8, 0x04, 0xb0, 0x04];
+        let var = version_block("Translation", &translation, translation.len() as u16, false, &[]);
+        let var_file_info = version_block("VarFileInfo", &[], 0, true, &[var]);
+        version_block("VS_VERSION_INFO", &fixed, fixed.len() as u16, false, &[string_file_info, var_file_info])
+    }
+
+    let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
     let mut res = vec![0, 0, 0, 0, 0x20, 0, 0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff, 0, 0];
     res.resize(32, 0);
     for (index, data) in images.iter().enumerate() {
         entry(&mut res, RT_ICON, index as u16 + 1, 0x1010, data);
     }
     entry(&mut res, RT_GROUP_ICON, 1, 0x1030, &group);
-    let path = Path::new(&env::var_os("OUT_DIR").expect("Cargo output")).join("icon.res");
-    fs::write(&path, res).expect("write the icon resource");
+    entry(&mut res, RT_VERSION, 1, 0x0030, &version_info(&version));
+    let path = Path::new(&env::var_os("OUT_DIR").expect("Cargo output")).join("safay.res");
+    fs::write(&path, res).expect("write the Windows resource file");
     println!("cargo:rustc-link-arg-bins={}", path.display());
 }
 
@@ -146,9 +225,16 @@ fn windows_target() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;
     }
-    let manifest = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION");
+    let mut parts: Vec<_> = version.split('.').take(4).collect();
+    while parts.len() < 4 {
+        parts.push("0");
+    }
+    let quad = parts.join(".");
+    let manifest = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="com.gicek.safay" version="1.0.0.0" processorArchitecture="*"/>
+  <assemblyIdentity type="win32" name="com.gicek.safay" version="{quad}" processorArchitecture="*"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
@@ -158,7 +244,7 @@ fn windows_target() {
   </trustInfo>
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
     <application>
-      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+      <supportedOS Id="{{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}}"/>
     </application>
   </compatibility>
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -169,7 +255,8 @@ fn windows_target() {
     </windowsSettings>
   </application>
 </assembly>
-"#;
+"#
+    );
     let path = Path::new(&env::var_os("OUT_DIR").expect("Cargo output")).join("safay.manifest");
     fs::write(&path, manifest).expect("write the application manifest");
     println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:WINDOWS,10.0");
@@ -179,7 +266,7 @@ fn windows_target() {
 fn main() {
     nsh_revision();
     cloud_keys();
-    windows_icon();
+    windows_resources();
     windows_target();
     println!("cargo:rerun-if-changed=assets");
     let staged = std::path::PathBuf::from(env::var_os("OUT_DIR").expect("Cargo output")).join("assets/@safay");

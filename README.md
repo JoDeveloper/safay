@@ -56,7 +56,7 @@ packages — the exact list is in [Development](docs/DEVELOPMENT.md#toolchain).
 ```sh
 make preview    # run with an in-memory vault that is discarded on quit
 make run        # run with a real local vault (development data directory)
-make ci         # formatting, lints and every test, as CI runs them on macOS
+make ci         # formatting, lints and every test, as CI runs them
 make package    # build a development app bundle (macOS)
 make            # list all targets
 ```
@@ -89,6 +89,17 @@ All screenshots use synthetic accounts.
 | [Launcher integrations](integrations/README.md) | Alfred, Raycast and Tinycast |
 | [Contributing](CONTRIBUTING.md) | How to propose changes |
 
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+- **Committers and reviewers**: [gicek](https://github.com/gicek)
+- **Approvers**: [gicek](https://github.com/gicek)
+- **Privacy policy**: This program will not transfer any information to other networked systems unless specifically
+  requested by the user or the person installing or operating it. See the
+  [Privacy Policy](https://safay.gicek.com/privacy/) and [SECURITY.md](SECURITY.md#code-signing-policy) for details.
 
 ## License
 

@@ -5,7 +5,7 @@ macOS, Android, and iOS and iPadOS are released. Android and iOS share a phone a
 and iOS 15 or later gets the [App Store](https://apps.apple.com/app/id6840362118). Windows and Linux share every desktop
 page and the whole core. Linux (x86-64) is released as an AppImage with an install script and has run end to end on one
 system (see [Linux details](#linux-details)). Windows is not published: it has been verified on Windows 11 across development and release packages (the rows marked
-yes), not yet on Windows 10. CI builds neither yet. The parts below
+yes), not yet on Windows 10. CI builds and tests macOS, Windows and Linux. The parts below
 marked *coded* are written and untested on a real system. The interface shows a capability only where
 `platform::supports` (in `src/platform/mod.rs`) says the platform has it.
 
@@ -198,6 +198,7 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 2. Store shortcuts in a platform-neutral form (today they are macOS key codes and Carbon modifiers).
 3. Verify real sleep, screen lock and user switch events, file dialogs and backup folders under sync clients on Windows,
    and lock events, the clipboard, file dialogs and backup folders under sync clients on GNOME and KDE.
-4. Windows: decide on Authenticode signing and test updating a published release package from the live update manifest.
+4. Windows: complete SignPath Foundation onboarding (`.github/workflows/windows-release.yml`, `.signpath/`) and test
+   updating a published signed release package from the live update manifest.
 5. Sign in to Dropbox, OneDrive and Google Drive with Safay's client IDs on both systems; on Windows, the callback
    schemes are registered under `HKCU\Software\Classes` and a second launch hands its link over (`platform::windows`).

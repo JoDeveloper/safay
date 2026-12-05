@@ -177,6 +177,14 @@ AppName={name}
 AppVersion={version}
 AppPublisher={name}
 VersionInfoVersion={".".join(info[:4])}
+VersionInfoTextVersion={version}
+VersionInfoProductName={name}
+VersionInfoProductVersion={".".join(info[:4])}
+VersionInfoProductTextVersion={version}
+VersionInfoCompany={name}
+VersionInfoDescription={name} Setup
+VersionInfoCopyright=Copyright (c) 2026 gicek.com
+VersionInfoOriginalFileName={filename}.exe
 DefaultDirName={{localappdata}}\\Programs\\{name}
 DisableDirPage=no
 DisableProgramGroupPage=yes
@@ -387,17 +395,23 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--release", action="store_true", help="Developer ID build with Hardened Runtime (not notarized)")
     parser.add_argument("--out", type=Path, help="output folder (default: build/<system>/debug or build/<system>/release)")
+    parser.add_argument("--exe", type=Path, help="pack this prebuilt executable instead of running cargo build (e.g. a signed safay.exe)")
     args = parser.parse_args()
     metadata = json.loads((root / "nsh.json").read_text(encoding="utf-8"))
     name = metadata["name"]
     profile = "release" if args.release else "debug"
-    subprocess.run(["cargo", "build", "--locked", *(["--release"] if args.release else [])], cwd=root, check=True)
     system = platform.system()
+    if args.exe is not None:
+        exe = args.exe.resolve()
+        if not exe.is_file():
+            raise SystemExit(f"error: executable not found: {exe}")
+    else:
+        subprocess.run(["cargo", "build", "--locked", *(["--release"] if args.release else [])], cwd=root, check=True)
+        target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "target")
+        exe = (target if target.is_absolute() else root / target) / profile / ("safay.exe" if os.name == "nt" else "safay")
     folder = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(system, system.lower())
     out = (args.out or root / "build" / folder / profile).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "target")
-    exe = (target if target.is_absolute() else root / target) / profile / ("safay.exe" if os.name == "nt" else "safay")
     if system == "Linux" and args.release and (needed := glibc_needed(exe)) > GLIBC_BASELINE:
         raise SystemExit(
             f"error: the executable needs glibc {needed[0]}.{needed[1]}, newer than {GLIBC_BASELINE[0]}.{GLIBC_BASELINE[1]}: "
@@ -416,7 +430,8 @@ def main() -> None:
     folder.mkdir()
     # Finder's folder files (`.DS_Store`) stay out: the folder is what users unpack and the updater installs.
     shutil.copytree(root / "assets", folder / "assets/@safay", dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
-    shutil.copy2(exe, folder / exe.name)
+    exe_name = "safay.exe" if os.name == "nt" else "safay"
+    shutil.copy2(exe, folder / exe_name)
     for file in ["LICENSE", "THIRD_PARTY_NOTICES.md"]:
         shutil.copy2(root / file, folder / file)
     app_id = bundle_id_of(metadata, args.release)
@@ -431,7 +446,7 @@ def main() -> None:
             output.add(folder, arcname=name)
         image = archive.with_name(archive.name.removesuffix(".tar.gz") + ".AppImage")
         if args.release or appimagetool():
-            print(appimage(folder, image, app_id, name, exe.name, [metadata["schemes"][0]]))
+            print(appimage(folder, image, app_id, name, exe_name, [metadata["schemes"][0]]))
         else:
             print("note: appimagetool is not installed; no AppImage")
     elif system == "Windows":

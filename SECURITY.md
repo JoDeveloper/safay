@@ -211,3 +211,18 @@ per app, who may send them. There is no local socket, port or other channel.
 Tests use public RFC vectors and synthetic data only. Real vaults, keys and production data directories must never
 appear in tests, traces, screenshots or bug reports. The NSH test and preview runners, and `make preview`, use an
 in-memory vault and credential store.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+- **Committers and reviewers**: [gicek](https://github.com/gicek)
+- **Approvers**: [gicek](https://github.com/gicek)
+- **Build and verification**: Windows release binaries (`safay.exe` and its Inno Setup installer) are built from the
+  public repository on GitHub-hosted runners by `.github/workflows/windows-release.yml` without cross-run build caches,
+  enforcing matching PE `ProductName` and `ProductVersion` metadata (`.signpath/`). Every release signing request
+  requires manual approval.
+- **Privacy policy**: This program will not transfer any information to other networked systems unless specifically
+  requested by the user or the person installing or operating it. See the
+  [Privacy Policy](https://safay.gicek.com/privacy/) and the [Network](#network) section above for details.

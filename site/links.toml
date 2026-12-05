@@ -8,6 +8,7 @@ changelog = "https://github.com/gicek/safay/blob/main/CHANGELOG.md"
 new_issue = "https://github.com/gicek/safay/issues/new"
 report_vulnerability = "https://github.com/gicek/safay/security/advisories/new"
 security_model = "https://github.com/gicek/safay/blob/main/SECURITY.md"
+code_signing_policy = "https://github.com/gicek/safay/blob/main/SECURITY.md#code-signing-policy"
 
 # GitHub Releases: the notarized DMG from `make release`, attached under this name.
 mac = "https://github.com/gicek/safay/releases/latest/download/Safay-{version}.dmg"
