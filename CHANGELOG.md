@@ -18,6 +18,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ### Fixed
 
+- On Windows, "Backup & Sync" and "Restore a backup" no longer list iCloud.
 - On WebDAV servers that issue weak ETags right after an upload, consecutive changes upload without a false sync conflict.
 - Opening "Backup & Sync" during a sync conflict loads the comparison right away and explains when both copies have the same accounts and categories.
 - With no camera attached, "Use Camera" on Add Account is dimmed and does not take a press.

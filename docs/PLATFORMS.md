@@ -17,7 +17,7 @@ marked *coded* are written and untested on a real system. The interface shows a 
 | Folder backup | Yes | Coded | Yes | — | — |
 | WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Yes (the Keychain) |
 | Dropbox, OneDrive, Google Drive | Yes | Coded (sign-in in the browser) | Coded (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Yes (Dropbox app or the system's sign-in session) |
-| iCloud | Yes | Listed, unavailable (CloudKit is Apple-only) | — | — | Yes |
+| iCloud | Yes | — | — | — | Yes |
 | Touch ID / hardware-protected unlock | Touch ID | Windows Hello (a WebAuthn hmac-secret wraps the vault key) | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Face ID or Touch ID (a Secure Enclave key) |
 | Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Screen lock: yes (Hyprland's session lock; logind and the screensaver services elsewhere). Sleep, user switch: coded (logind) | Yes (screen off) | Yes (device lock) |
 | Auto-lock on app input | Yes | Partial (input inside the page only) | Yes | Yes (also in the background) | Yes |

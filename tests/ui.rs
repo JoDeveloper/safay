@@ -375,6 +375,11 @@ fn restore_offers_cloud_storage_and_back_leaves_it() {
     app.wait_for("Restore a backup").unwrap();
     app.press("role:button[Restore a backup]").unwrap();
     app.wait_for("Safay Exported File").unwrap();
+    if !safay::platform::supports::ICLOUD {
+        assert!(!app.screen().texts().contains(&"iCloud"));
+    } else {
+        app.wait_for("iCloud").unwrap();
+    }
     app.press("role:button[WebDAV]").unwrap();
     app.wait_for("Connect to WebDAV").unwrap();
     // Restoring only reads (the restore wording).

@@ -233,8 +233,8 @@ pub mod supports {
     pub const CAMERA: bool =
         cfg!(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "android", target_os = "ios"));
     /// iCloud backup is listed among the locations: macOS and iOS have it (in a package signed with the iCloud
-    /// entitlement); Windows lists it as unavailable; Linux and Android, which never have it, do not list it.
-    pub const ICLOUD: bool = cfg!(any(target_os = "macos", target_os = "ios", target_os = "windows"));
+    /// entitlement); Windows, Linux and Android, which never have it, do not list it.
+    pub const ICLOUD: bool = cfg!(any(target_os = "macos", target_os = "ios"));
     /// Cloud storage backup: its sign-ins go to the system credential store (Linux: the Secret Service).
     pub const CLOUD: bool = true;
     /// OAuth sign-in for Dropbox, OneDrive and Google Drive (macOS: `ASWebAuthenticationSession`; Linux and Windows:
@@ -493,13 +493,15 @@ pub fn install_network(preview: bool) {
         user_agent: format!("Safay/{}", env!("CARGO_PKG_VERSION")),
     });
     // iCloud: the system's CloudKit only in a bundle signed with the iCloud entitlement; a preview gets an in-memory
-    // account so it never reaches iCloud. Elsewhere no store is installed and the location stays unavailable.
-    if preview {
-        safay_app::icloud::install(std::sync::Arc::new(safay_app::icloud::MemoryStore::new("_preview")));
-    } else {
-        #[cfg(any(target_os = "macos", target_os = "ios"))]
-        if let Some(store) = icloud::CloudKitStore::new() {
-            safay_app::icloud::install(std::sync::Arc::new(store));
+    // account so it never reaches iCloud. Elsewhere no store is installed.
+    if supports::ICLOUD {
+        if preview {
+            safay_app::icloud::install(std::sync::Arc::new(safay_app::icloud::MemoryStore::new("_preview")));
+        } else {
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let Some(store) = icloud::CloudKitStore::new() {
+                safay_app::icloud::install(std::sync::Arc::new(store));
+            }
         }
     }
 }
