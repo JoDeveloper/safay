@@ -365,7 +365,7 @@ fn accounts_page(s: Store) -> impl IntoElement {
         reorder::Pickup::Move,
     );
     view().flex_1().child(escape_cancels(r)).child(
-        when(move || s.projection.with(|p| p.rows.is_empty()), move || empty_state(s)).otherwise(move || {
+        when(move || s.projection.with(|p| p.rows.is_empty()), move || empty_message(s)).otherwise(move || {
             view()
                 .flex_1()
                 .child(
@@ -424,79 +424,13 @@ fn standin(s: Store, r: Reorder) -> impl IntoElement {
         .child(when(move || s.cards.get(), move || card(s, r, row, true)).otherwise(move || list_row(s, r, row, || 0, true)))
 }
 
-/// The empty vault: the accent shield in its tile over two faint concentric round halos and the title; two hand-drawn
-/// arrows point to the ways to begin, the toolbar's add button and the sidebar's "Import / Export". It fades in and
-/// rises 8pt when it appears (240 ms ease-out), still with Reduce Motion. A category or a search with nothing in it
-/// shows a quieter glyph and line.
-fn empty_state(s: Store) -> impl IntoElement {
-    let vault_empty = move || s.projection.with(|p| p.account_count == 0);
-    view()
-        .flex_1()
-        .relative()
-        .child(empty_message(s))
-        .child(when(vault_empty, move || add_hint(s)))
-        .child(when(move || vault_empty() && sidebar_shown(s), move || import_hint(s)))
-}
 /// Whether the sidebar is beside the content (`shell::main_window` hides it below 640pt).
 fn sidebar_shown(s: Store) -> bool {
     s.sidebar.get() && window().width.0 >= 640.0
 }
-/// The coach marks' notes: the system font, light, quieter than the text around them.
-fn coach_text(label: impl Fn() -> SharedString + 'static) -> impl IntoElement + Styled {
-    text(label).text_size(px(14.0)).line_height(px(19.0)).font_weight(FontWeight::LIGHT).text_color(move || theme().muted_foreground)
-}
-/// A hand-drawn arrow: `path` in a `w` × `h` box, stroked in the accent color.
-fn hand_arrow(w: f32, h: f32, path: &str) -> impl IntoElement + Styled {
-    svg(nsh_core::element::ImageSrc::svg_markup(&format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w} {h}' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{path}</svg>"
-    )))
-    .w(px(w))
-    .h(px(h))
-    .text_color(move || tok("code-accent").opacity(0.75))
-}
-/// The empty vault's first step: a curve from a note up to the toolbar's add button, in the content's top right corner.
-fn add_hint(s: Store) -> impl IntoElement {
-    // The add button's center is about 26pt from the content's right edge (`shell::toolbar`); the arrow ends under it,
-    // 28pt from this box's right edge. Linux: the button is 32pt wide and follows GTK's window buttons, so its center is
-    // their width plus the toolbar's 12pt and 16pt in from the edge.
-    view()
-        .absolute()
-        .top(px(4.0))
-        .right(move || px(if look() == Look::Linux { nsh_core::element::desktop::title_bar().right.0 } else { 4.0 }))
-        .w(px(400.0))
-        .h(px(120.0))
-        .pointer_events(nsh_core::PointerEvents::None)
-        .accessibility_elements_hidden(true)
-        .child(
-            hand_arrow(150.0, 104.0, "<path d='M14 90 C 58 98, 112 84, 122 12'/><path d='M113.5 22 L 122.5 10 L 129 23.5'/>")
-                .absolute()
-                .top(px(0.0))
-                .right(px(0.0)),
-        )
-        .child(coach_text(move || s.label("Add a 2FA account")).absolute().top(px(80.0)).right(px(142.0)).w(px(240.0)).text_right())
-}
-/// And the other way in: a curve from a note down to the sidebar's "Import / Export", in the content's bottom left.
-fn import_hint(s: Store) -> impl IntoElement {
-    // The row's center above the window's bottom: the sidebar's padding and the two rows below it. The arrow's tip is
-    // 40pt above the box's bottom.
-    let row = move || chrome::sidebar_row_height() * font_scale();
-    let center = move || chrome::sidebar_inset() + 10.0 + 2.0 * (row() + 2.0) + row() / 2.0;
-    view()
-        .absolute()
-        .left(px(0.0))
-        .bottom(move || px(center() - 40.0))
-        .w(px(440.0))
-        .h(px(110.0))
-        .pointer_events(nsh_core::PointerEvents::None)
-        .accessibility_elements_hidden(true)
-        .child(
-            hand_arrow(140.0, 110.0, "<path d='M122 24 C 104 72, 60 76, 9 70'/><path d='M20 61.5 L 8 70 L 19.5 79'/>")
-                .absolute()
-                .top(px(0.0))
-                .left(px(0.0)),
-        )
-        .child(coach_text(move || s.label("Import existing accounts")).absolute().top(px(2.0)).left(px(132.0)).w(px(300.0)))
-}
+/// The empty vault: the accent shield in its tile over two faint concentric round halos and "No 2FA accounts yet".
+/// It fades in and rises 8pt when it appears (240 ms ease-out), still with Reduce Motion. A category or a search
+/// with nothing in it shows a quieter glyph and line. With the sidebar hidden, "Import Accounts" sits under the title.
 fn empty_message(s: Store) -> impl IntoElement {
     let vault_empty = move || s.projection.with(|p| p.account_count == 0);
     let in_category = move || s.category.get().is_some() && s.query.with(|q| q.is_empty());
@@ -572,7 +506,7 @@ fn empty_message(s: Store) -> impl IntoElement {
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(move || theme().foreground),
         )
-        // With the sidebar hidden the import hint has nothing to point at: a link takes its place.
+        // The sidebar's "Import / Export" is hidden with it, so a link opens the import tab.
         .child(when(
             move || vault_empty() && !sidebar_shown(s),
             move || {

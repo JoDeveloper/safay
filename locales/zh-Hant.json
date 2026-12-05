@@ -129,8 +129,6 @@
   "Get started with Safay": "開始使用 Safay",
   "Hide": "隱藏",
   "If you forget your master password, this device and your backups can’t be decrypted.": "忘記主密碼後，本裝置和備份裡的資料都無法解密。",
-  "Add a 2FA account": "加入 2FA 帳號",
-  "Import existing accounts": "匯入現有的帳號",
   "Import Accounts": "匯入帳號",
   "Imported": "匯入",
   "Incorrect master password": "主密碼不正確",

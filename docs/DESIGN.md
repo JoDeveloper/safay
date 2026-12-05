@@ -33,8 +33,8 @@ through `chrome::look()`, which affects appearance only — never capabilities. 
 - **Main window**: sidebar and toolbar (title, lock, list/cards, search, add); a card grid (minimum 210 pt, 12 pt gaps)
   or a 58 pt list. Minimum size 880 × 620 (macOS; none on Linux, whose tiling layouts choose the size). The sidebar is
   one list without section titles: All, then the categories, with "New Category" (a folder with a plus) left of the
-  sidebar toggle in its title bar; Import/Export, Backup & Sync and Settings sit at its foot. An empty vault shows no
-  buttons: hand-drawn arrows point from short notes to the toolbar's add button and to "Import / Export".
+  sidebar toggle in its title bar; Import/Export, Backup & Sync and Settings sit at its foot. An empty vault shows the
+  shield and "No 2FA accounts yet". With the sidebar hidden, "Import Accounts" sits under the title.
 - **Account actions** use native context menus: copy, add to or remove from categories, details, QR code, move up/down,
   delete. Cards and rows can be dragged to reorder; categories too.
 - **Recently Deleted**: deleting asks nothing and moves the account to Recently Deleted, which the sidebar lists after
