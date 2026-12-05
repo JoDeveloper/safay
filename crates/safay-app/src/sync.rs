@@ -317,6 +317,8 @@ impl Backend for FolderBackend {
 pub struct Review {
     pub local_count: usize,
     pub remote_count: usize,
+    pub local_updated_ms: Option<i64>,
+    pub remote_updated_ms: Option<i64>,
     pub remote_device: Option<String>,
     pub only_local: Vec<(String, String)>,
     pub only_remote: Vec<(String, String)>,
@@ -479,9 +481,13 @@ impl Session {
         let theirs = crate::session::Sensitive(vault::open(&remote.data, key).map_err(|_| Error::Crypto)?);
         let diff = merge::diff(&local.0, &theirs.0, &placeholders());
         let pair = |a: &safay_core::Account| (a.issuer.clone(), a.username.clone());
+        let local_updated_ms = self.envelope.as_deref().and_then(|d| vault::envelope_info(d).ok()).map(|i| to_ms(i.updated_at));
+        let remote_updated_ms = vault::envelope_info(&remote.data).ok().map(|i| to_ms(i.updated_at));
         Ok(Review {
             local_count: local.0.accounts.iter().filter(|a| !a.is_deleted()).count(),
             remote_count: theirs.0.accounts.iter().filter(|a| !a.is_deleted()).count(),
+            local_updated_ms,
+            remote_updated_ms,
             remote_device: remote.device.clone(),
             only_local: diff.only_local.iter().map(pair).collect(),
             only_remote: diff.only_remote.iter().map(pair).collect(),
@@ -661,7 +667,10 @@ pub fn keep_local(controller: &Controller, epoch: u64, device: &str) -> Result<(
                 let local = s.local().ok_or(SyncError::NoLocal);
                 let Ok(local) = local else { return Ok(local) };
                 if let Some(r) = &remote
-                    && (r.version.is_none() || r.version.as_ref().map(RemoteVersion::encode) != s.sync.last_remote_version)
+                    && match (&r.version, s.sync.marks().last_remote_version) {
+                        (Some(v), Some(last)) => v.changed_since(&last),
+                        _ => true,
+                    }
                     && r.data != local.data
                     && !s.opens(&r.data)
                 {

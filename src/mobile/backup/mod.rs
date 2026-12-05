@@ -9,7 +9,7 @@ use crate::{
     components::tok,
     icons::{Icon, icon},
     pages::backup::{
-        LocationIcon, app_folder, change_text, formatted_fingerprint, location_mark, oauth_configured, size, source_key, stamp,
+        LocationIcon, app_folder, change_text, formatted_fingerprint, location_mark, oauth_configured, side_detail, size, source_key, stamp,
     },
     pages::unlock,
     store::{BackupPage, Sheet, Stage, Store},

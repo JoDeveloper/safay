@@ -367,6 +367,105 @@ mod surface_tests {
         assert!(dir.path().join("Safay/vault.safayvault").is_file());
         main.wait_for("Safay").unwrap();
     }
+    static CONFLICT: OnceLock<Arc<Controller>> = OnceLock::new();
+    fn conflict_controller() -> Arc<Controller> {
+        struct Stepping(std::sync::atomic::AtomicU64);
+        impl safay_app::session::Clock for Stepping {
+            fn wall(&self) -> SystemTime {
+                SystemTime::UNIX_EPOCH + Duration::from_secs(1_730_000_000 + self.0.fetch_add(5, std::sync::atomic::Ordering::SeqCst))
+            }
+            fn elapsed(&self) -> Duration {
+                Duration::from_secs(self.0.load(std::sync::atomic::Ordering::SeqCst))
+            }
+        }
+        CONFLICT
+            .get_or_init(|| {
+                Controller::new(
+                    Box::new(safay_app::storage::MemoryRepository::default()),
+                    Arc::new(Stepping(std::sync::atomic::AtomicU64::new(0))),
+                )
+                .expect("memory fixture")
+            })
+            .clone()
+    }
+    #[component]
+    fn ConflictMain() -> impl IntoElement {
+        shell::main_window(conflict_controller(), true)
+    }
+    #[test]
+    fn conflict_sheet_loads_immediately_and_explains_identical_accounts() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("Safay");
+        let password = "P8!nQ2@vT7#sL4$m";
+        // Seed a remote backup from another device with two accounts [Alpha, Beta].
+        struct PeerClock(std::sync::atomic::AtomicU64);
+        impl safay_app::session::Clock for PeerClock {
+            fn wall(&self) -> SystemTime {
+                SystemTime::UNIX_EPOCH + Duration::from_secs(1_730_000_000 + self.0.load(std::sync::atomic::Ordering::SeqCst))
+            }
+            fn elapsed(&self) -> Duration {
+                Duration::from_secs(self.0.load(std::sync::atomic::Ordering::SeqCst))
+            }
+        }
+        let peer_time = Arc::new(PeerClock(std::sync::atomic::AtomicU64::new(0)));
+        let peer = Controller::new(Box::new(safay_app::storage::MemoryRepository::default()), peer_time.clone()).unwrap();
+        peer.run(0, |s| s.create(password, false)).unwrap();
+        for (issuer, secret) in [("Alpha", "JBSWY3DPEHPK3PXP"), ("Beta", "GEZDGNBVGY3TQOJQ")] {
+            peer_time.0.fetch_add(3, std::sync::atomic::Ordering::SeqCst);
+            peer.run(peer.epoch(), |s| {
+                let mut d = safay_app::session::Draft::default();
+                d.issuer = issuer.into();
+                d.username = "fixture".into();
+                d.secret = secret.into();
+                s.save_account(&d)
+            })
+            .unwrap();
+        }
+        let loc = safay_app::sync::Location::Folder { path: folder.clone() };
+        safay_app::sync::link(&peer, peer.epoch(), loc.clone()).unwrap();
+        safay_app::sync::run(&peer, peer.epoch(), "Peer", safay_app::sync::Source::Auto).unwrap();
+
+        // Restore into this window's controller, then reorder on both sides to produce an order-only conflict.
+        let c = conflict_controller();
+        safay_app::sync::restore_first_run(&c, c.epoch(), loc, password).unwrap();
+        peer_time.0.fetch_add(10, std::sync::atomic::Ordering::SeqCst);
+        peer.run(peer.epoch(), |s| {
+            let mut ids: Vec<_> = s.projection("", None)?.rows.into_iter().map(|r| r.id).collect();
+            ids.reverse();
+            s.reorder(None, &ids)
+        })
+        .unwrap();
+        safay_app::sync::run(&peer, peer.epoch(), "Peer", safay_app::sync::Source::Auto).unwrap();
+        // Bump the backup file's mtime past the 0.5s tolerance so the folder backend sees the peer's write as newer.
+        let vault_path = folder.join(safay_app::core::backup::VAULT_FILE_NAME);
+        let file = std::fs::File::options().write(true).open(&vault_path).unwrap();
+        file.set_modified(SystemTime::now() + Duration::from_secs(5)).unwrap();
+        c.run(c.epoch(), |s| {
+            let mut ids: Vec<_> = s.projection("", None)?.rows.into_iter().map(|r| r.id).collect();
+            ids.reverse();
+            s.reorder(None, &ids)
+        })
+        .unwrap();
+        assert_eq!(safay_app::sync::run(&c, c.epoch(), "Local", safay_app::sync::Source::Manual), Ok(safay_app::sync::Status::Conflict));
+
+        let mut main = open(nsh_engine::Root::of::<ConflictMain>(), 980.0, 680.0);
+        main.wait_for_within("Alpha", Duration::from_secs(10)).unwrap();
+        // Opening Backup & Sync from the sidebar while in Conflict loads the review right away.
+        main.press("role:button[Backup & Sync]").unwrap();
+        main.wait_for_within(
+            "Both copies have the same accounts and categories. Merging them changes nothing you see.",
+            Duration::from_secs(10),
+        )
+        .unwrap();
+        main.wait_for("Keep accounts from both sides.").unwrap();
+        let texts = main.screen().texts();
+        assert!(!texts.contains(&"Comparing…"), "conflict sheet stayed stuck on Comparing");
+        assert!(
+            !texts.contains(&"Keep accounts from both sides. For accounts changed on both, use the version you picked above."),
+            "Merge Both should omit per-account wording when no account changed on both sides"
+        );
+        assert!(main.screen().enabled("role:button[Apply]").unwrap_or(false), "Apply should be enabled once compared");
+    }
     #[cfg(target_os = "macos")]
     static WINDOWS: OnceLock<Arc<Controller>> = OnceLock::new();
     /// The main window with the desktop integration the app's own launcher installs.

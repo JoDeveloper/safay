@@ -231,4 +231,51 @@ fn webdav_backup_restore_conflict_and_failures() {
     let json = serde_json::to_string(&location()).unwrap();
     assert!(!json.contains("pinned"), "{json}");
     assert!(serde_json::to_string(&pinned).unwrap().contains("\"pinned\":true"));
+
+    // WebDAV with weak ETags: both servers that issue a weak ETag right after a PUT and promote it to strong a second
+    // later (Apache `mod_dav`), and servers that always return weak ETags, keep syncing without false conflicts while
+    // still detecting real concurrent edits.
+    *server.self_signed.lock().unwrap() = None;
+    let endpoint = Endpoint::parse(BASE, Transport::RequireHttps).unwrap();
+    let dav_loc = || Location::Cloud {
+        provider: Provider::Webdav,
+        account: "alice".into(),
+        credential: "test-weak".into(),
+        pinned: false,
+        folder: Some("Weak".into()),
+    };
+    credentials.save("test-weak", &Connection::webdav(endpoint, "alice", "pw").to_bytes()).unwrap();
+    let w1 = Device::new(2000);
+    w1.c.run(0, |s| s.create(PASSWORD, false)).unwrap();
+    w1.add("Alpha", "JBSWY3DPEHPK3PXP");
+    w1.add("Beta", "GEZDGNBVGY3TQOJQ");
+    sync::link(&w1.c, w1.c.epoch(), dav_loc()).unwrap();
+    // 1. Fresh PUT returns a weak ETag (same-second write on Apache `mod_dav`), which then becomes strong before the
+    // next sync: reordering accounts locally must upload cleanly instead of reporting a self-conflict.
+    server.dav.lock().unwrap().weak_etags = true;
+    assert_eq!(w1.run(), Ok(Status::Synced));
+    server.dav.lock().unwrap().weak_etags = false;
+    w1.time.0.fetch_add(3, Ordering::SeqCst);
+    w1.c.run(w1.c.epoch(), |s| {
+        let mut ids: Vec<_> = s.projection("", None)?.rows.into_iter().map(|r| r.id).collect();
+        ids.reverse();
+        s.reorder(None, &ids)
+    })
+    .unwrap();
+    assert_eq!(w1.run(), Ok(Status::Synced), "weak-to-strong ETag promotion is not a remote change");
+    // 2. A server that always returns weak ETags: consecutive local edits upload cleanly, and another device's edit
+    // still produces a real conflict that can be merged.
+    server.dav.lock().unwrap().weak_etags = true;
+    let w2 = Device::new(3000);
+    sync::restore_first_run(&w2.c, w2.c.epoch(), dav_loc(), PASSWORD).unwrap();
+    w1.add("Gamma", "MFRGGZDFMZTWQ2LK");
+    assert_eq!(w1.run(), Ok(Status::Synced));
+    w1.add("Delta", "ORSXG5A=");
+    assert_eq!(w1.run(), Ok(Status::Synced), "consecutive uploads on a weak-ETag server do not conflict");
+    w2.add("Epsilon", "KRSXG5A=");
+    assert_eq!(w2.run(), Ok(Status::Conflict), "real concurrent edits on a weak-ETag server still conflict");
+    sync::merge_both(&w2.c, w2.c.epoch(), "W2", Default::default()).unwrap();
+    assert_eq!(w1.run(), Ok(Status::Synced));
+    assert_eq!(w1.issuers(), vec!["Alpha", "Beta", "Delta", "Epsilon", "Gamma"]);
+    cloud::forget("test-weak");
 }

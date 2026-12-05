@@ -123,6 +123,7 @@ fn both_sides_changed_is_a_conflict_resolved_by_merging() {
     let review = a.c.run(a.c.epoch(), |s| s.conflict_review()).unwrap();
     assert_eq!(review.only_local.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), vec!["Gamma"]);
     assert_eq!(review.only_remote.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), vec!["Beta"]);
+    assert!(review.local_updated_ms.is_some() && review.remote_updated_ms.is_some());
     sync::merge_both(&a.c, a.c.epoch(), "A", HashSet::new()).unwrap();
     assert_eq!(a.issuers(), vec!["Alpha", "Beta", "Gamma"]);
     assert_eq!(b.run(), Ok(Status::Synced));

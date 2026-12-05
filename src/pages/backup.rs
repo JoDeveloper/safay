@@ -1487,11 +1487,35 @@ fn certificate_confirmation(s: Store, provider: Provider) -> impl IntoElement {
         )
 }
 
+/// One side's subtitle on the conflict page: the device name and when that copy was last saved, separated by a dot.
+pub(crate) fn side_detail(device: &str, updated_ms: Option<i64>) -> String {
+    match (device.is_empty(), updated_ms) {
+        (false, Some(ms)) => format!("{device} · {}", stamp(ms)),
+        (false, None) => device.to_owned(),
+        (true, Some(ms)) => stamp(ms),
+        (true, None) => String::new(),
+    }
+}
+
 fn conflict(s: Store) -> impl IntoElement {
     let review = move || s.review.get();
+    let same = move || {
+        s.review.with(|r| {
+            r.as_ref().is_some_and(|r| {
+                r.only_local.is_empty()
+                    && r.only_remote.is_empty()
+                    && r.changed.is_empty()
+                    && r.categories_only_local.is_empty()
+                    && r.categories_only_remote.is_empty()
+                    && r.categories_renamed.is_empty()
+            })
+        })
+    };
+    let has_changed = move || s.review.with(|r| r.as_ref().is_some_and(|r| !r.changed.is_empty()));
     let side = move |title: Box<dyn Fn() -> SharedString>, glyph: Icon, count: Box<dyn Fn() -> usize>, detail: Box<dyn Fn() -> String>| {
         view()
             .flex_1()
+            .min_w(px(0.0))
             .flex_row()
             .items_center()
             .gap(px(10.0))
@@ -1501,6 +1525,8 @@ fn conflict(s: Store) -> impl IntoElement {
             .child(view().text_color(move || tok("code-accent")).child(icon(glyph).size(px(20.0))))
             .child(
                 view()
+                    .flex_1()
+                    .min_w(px(0.0))
                     .gap(px(2.0))
                     .child(heading(title, 13.0))
                     .child(
@@ -1513,11 +1539,27 @@ fn conflict(s: Store) -> impl IntoElement {
     };
     when(
         move || review().is_none(),
-        move || view().min_h(px(260.0)).items_center().justify_center().child(note(move || s.label("Comparing…"))),
+        move || {
+            let failed = move || s.status.get().filter(|st| st.tone == crate::store::Tone::Error && !s.syncing.get()).map(|st| st.text);
+            view().min_h(px(260.0)).items_center().justify_center().gap(px(12.0)).child(
+                when(
+                    move || failed().is_none(),
+                    move || view().flex_row().items_center().gap(px(8.0)).child(spinner(14.0)).child(note(move || s.label("Comparing…"))),
+                )
+                .otherwise(move || {
+                    view().items_center().gap(px(12.0)).child(note(move || failed().unwrap_or_default()).text_center()).child(
+                        push_button(move || s.label("Try Again"), Kind::Standard, false).on_press(move || {
+                            s.status.set(None);
+                            s.load_review();
+                        }),
+                    )
+                }),
+            )
+        },
     )
     .otherwise(move || {
         view()
-            .gap(px(14.0))
+            .gap(px(12.0))
             .child(
                 view()
                     .flex_row()
@@ -1526,78 +1568,92 @@ fn conflict(s: Store) -> impl IntoElement {
                         Box::new(move || this_device(s)),
                         Icon::Window,
                         Box::new(move || review().map(|r| r.local_count).unwrap_or(0)),
-                        Box::new(crate::platform::device_name),
+                        Box::new(move || side_detail(&crate::platform::device_name(), review().and_then(|r| r.local_updated_ms))),
                     ))
                     .child(side(
                         Box::new(move || s.label("Backup")),
                         Icon::Cloud,
                         Box::new(move || review().map(|r| r.remote_count).unwrap_or(0)),
-                        Box::new(move || review().and_then(|r| r.remote_device).unwrap_or_default()),
+                        Box::new(move || {
+                            let r = review();
+                            let device = r.as_ref().and_then(|r| r.remote_device.as_deref()).unwrap_or_default();
+                            side_detail(device, r.as_ref().and_then(|r| r.remote_updated_ms))
+                        }),
                     )),
             )
             .child(
-                scroll().h(px(220.0)).rounded(px(10.0)).border_1().border_color(move || tok("separator").opacity(0.6)).child(
-                    view()
-                        .p(px(12.0))
-                        .gap(px(12.0))
-                        .child(group(
-                            s,
-                            move || review().map(|r| r.only_local.len()).unwrap_or(0),
-                            if look() == Look::Mac { "Only on this Mac ({})" } else { "Only on this device ({})" },
-                            move || review().map(|r| r.only_local).unwrap_or_default(),
-                        ))
-                        .child(group(
-                            s,
-                            move || review().map(|r| r.only_remote.len()).unwrap_or(0),
-                            "Only in the backup ({})",
-                            move || review().map(|r| r.only_remote).unwrap_or_default(),
-                        ))
-                        .child(changed_group(s))
-                        .child(when(
-                            move || {
-                                review().is_some_and(|r| {
-                                    !r.categories_only_local.is_empty()
-                                        || !r.categories_only_remote.is_empty()
-                                        || !r.categories_renamed.is_empty()
-                                })
-                            },
-                            move || {
-                                view().gap(px(4.0)).child(section_label(move || s.label("Categories"))).child(
-                                    text(move || {
-                                        let r = review().unwrap_or_default();
-                                        let mut lines: Vec<String> = r
-                                            .categories_only_remote
-                                            .iter()
-                                            .map(|c| s.fmt("Category only in the backup: {}", &[c]).to_string())
-                                            .collect();
-                                        lines.extend(
-                                            r.categories_only_local
-                                                .iter()
-                                                .map(|c| s.fmt("Category only on this device: {}", &[c]).to_string()),
-                                        );
-                                        lines.extend(r.categories_renamed.iter().map(|(a, b)| format!("{a} → {b}")));
-                                        lines.join("\n")
+                when(same, move || {
+                    inline_notice(
+                        Icon::CheckCircle,
+                        move || tok("success"),
+                        move || s.label("Both copies have the same accounts and categories. Merging them changes nothing you see."),
+                    )
+                })
+                .otherwise(move || {
+                    scroll().h(px(160.0)).rounded(px(10.0)).border_1().border_color(move || tok("separator").opacity(0.6)).child(
+                        view()
+                            .p(px(12.0))
+                            .gap(px(12.0))
+                            .child(group(
+                                s,
+                                move || review().map(|r| r.only_local.len()).unwrap_or(0),
+                                if look() == Look::Mac { "Only on this Mac ({})" } else { "Only on this device ({})" },
+                                move || review().map(|r| r.only_local).unwrap_or_default(),
+                            ))
+                            .child(group(
+                                s,
+                                move || review().map(|r| r.only_remote.len()).unwrap_or(0),
+                                "Only in the backup ({})",
+                                move || review().map(|r| r.only_remote).unwrap_or_default(),
+                            ))
+                            .child(changed_group(s))
+                            .child(when(
+                                move || {
+                                    review().is_some_and(|r| {
+                                        !r.categories_only_local.is_empty()
+                                            || !r.categories_only_remote.is_empty()
+                                            || !r.categories_renamed.is_empty()
                                     })
-                                    .text_size(px(12.0))
-                                    .line_height(px(18.0)),
-                                )
-                            },
-                        )),
-                ),
+                                },
+                                move || {
+                                    view().gap(px(4.0)).child(section_label(move || s.label("Categories"))).child(
+                                        text(move || {
+                                            let r = review().unwrap_or_default();
+                                            let mut lines: Vec<String> = r
+                                                .categories_only_remote
+                                                .iter()
+                                                .map(|c| s.fmt("Category only in the backup: {}", &[c]).to_string())
+                                                .collect();
+                                            lines.extend(
+                                                r.categories_only_local
+                                                    .iter()
+                                                    .map(|c| s.fmt("Category only on this device: {}", &[c]).to_string()),
+                                            );
+                                            lines.extend(r.categories_renamed.iter().map(|(a, b)| format!("{a} → {b}")));
+                                            lines.join("\n")
+                                        })
+                                        .text_size(px(12.0))
+                                        .line_height(px(18.0)),
+                                    )
+                                },
+                            )),
+                    )
+                }),
             )
-            .child(choice_row(
-                s,
-                0,
-                "Merge Both",
-                "Keep accounts from both sides. For accounts changed on both, use the version you picked above.",
-            ))
+            .child(choice_row(s, 0, "Merge Both", move || {
+                if has_changed() {
+                    "Keep accounts from both sides. For accounts changed on both, use the version you picked above."
+                } else {
+                    "Keep accounts from both sides."
+                }
+            }))
             .child(choice_row(
                 s,
                 1,
                 if look() == Look::Mac { "Keep This Mac’s Copy" } else { "Keep This Device’s Copy" },
-                "Overwrite the backup with this copy.",
+                || "Overwrite the backup with this copy.",
             ))
-            .child(choice_row(s, 2, "Use the Backup’s Copy", "Replace this copy with the backup."))
+            .child(choice_row(s, 2, "Use the Backup’s Copy", || "Replace this copy with the backup."))
     })
 }
 fn group(
@@ -1692,7 +1748,7 @@ fn changed_group(s: Store) -> impl IntoElement {
         },
     )
 }
-fn choice_row(s: Store, value: u8, title: &'static str, detail: &'static str) -> impl IntoElement {
+fn choice_row(s: Store, value: u8, title: &'static str, detail: impl Fn() -> &'static str + 'static) -> impl IntoElement {
     let on = move || s.resolution.get() == value;
     button()
         .selected(on)
@@ -1719,7 +1775,7 @@ fn choice_row(s: Store, value: u8, title: &'static str, detail: &'static str) ->
                 .flex_1()
                 .gap(px(2.0))
                 .child(text(move || s.label(title)).text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD))
-                .child(text(move || s.label(detail)).text_size(px(11.5)).text_color(move || theme().muted_foreground)),
+                .child(text(move || s.label(detail())).text_size(px(11.5)).text_color(move || theme().muted_foreground)),
         )
 }
 

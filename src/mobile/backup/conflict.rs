@@ -121,13 +121,17 @@ pub fn conflict(s: Store, nav: Nav) -> impl IntoElement {
                             side(
                                 Box::new(move || s.label("This device")),
                                 Box::new(move || review().map(|r| r.local_count).unwrap_or(0)),
-                                Box::new(crate::platform::device_name),
+                                Box::new(move || side_detail(&crate::platform::device_name(), review().and_then(|r| r.local_updated_ms))),
                             )
                             .into_element(),
                             side(
                                 Box::new(move || s.label("Backup")),
                                 Box::new(move || review().map(|r| r.remote_count).unwrap_or(0)),
-                                Box::new(move || review().and_then(|r| r.remote_device).unwrap_or_default()),
+                                Box::new(move || {
+                                    let r = review();
+                                    let device = r.as_ref().and_then(|r| r.remote_device.as_deref()).unwrap_or_default();
+                                    side_detail(device, r.as_ref().and_then(|r| r.remote_updated_ms))
+                                }),
                             )
                             .into_element(),
                         ]))

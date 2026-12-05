@@ -195,6 +195,12 @@ impl CloudBackend {
         let folder = backup_folder(client.connection(), self.folder.as_deref())?;
         run(services, Some(&self.credential), make(&client, &folder), client.connection().certificate_pin())
     }
+    /// Reads the vault file's metadata without downloading it, used when a WebDAV read returned no version
+    /// (weak or absent ETag: `cloudset` drops unverified metadata from `File.entry`, while `stat` still reports it).
+    fn stat_version(&self, services: &Services) -> Result<Option<RemoteVersion>, SyncError> {
+        let entry = self.file_operation(services, |client, folder| client.stat(path(folder, VAULT_FILE_NAME)))?;
+        Ok(entry.as_ref().and_then(version))
+    }
     /// Moves a QuickConnect connection to the address that answers now and stores it. `false` when the connection has no
     /// QuickConnect ID or already uses that address.
     fn relocate(&self, services: &Services) -> Result<bool, SyncError> {
@@ -241,19 +247,47 @@ impl Backend for CloudBackend {
             Err(e) if unreachable(e) && self.relocate(&services).unwrap_or(false) => read(),
             result => result,
         };
-        let Some(file) = file? else {
+        let Some(mut file) = file? else {
             return Ok(None);
         };
         if !vault::is_valid_envelope(&file.data) {
             return Err(SyncError::Corrupt);
+        }
+        let mut ver = version(&file.entry);
+        // WebDAV without a strong ETag (a weak ETag such as Apache `mod_dav` right after a write, or mtime only):
+        // `cloudset::Client::read` strips unverified metadata from `File.entry`. Bracket a fresh read with two `stat`
+        // calls so the returned version held across the read.
+        if ver.is_none()
+            && let Ok(Some(mut before)) = self.stat_version(&services)
+        {
+            for _ in 0..2 {
+                let Some(next) = read()? else {
+                    return Ok(None);
+                };
+                if !vault::is_valid_envelope(&next.data) {
+                    return Err(SyncError::Corrupt);
+                }
+                file = next;
+                if let Some(strong) = version(&file.entry) {
+                    ver = Some(strong);
+                    break;
+                }
+                match self.stat_version(&services) {
+                    Ok(Some(after)) if !after.changed_since(&before) => {
+                        ver = Some(after);
+                        break;
+                    }
+                    Ok(Some(after)) => before = after,
+                    _ => break,
+                }
+            }
         }
         let device = self
             .file_operation(&services, |client, folder| client.read(path(folder, METADATA_FILE_NAME)))
             .ok()
             .flatten()
             .and_then(|m| BackupMetadata::device_name(&m.data));
-        let version = version(&file.entry);
-        Ok(Some(Remote { data: file.data, version, device }))
+        Ok(Some(Remote { data: file.data, version: ver, device }))
     }
     fn write(&self, data: &[u8], metadata: &BackupMetadata, expect: &Expect) -> Result<Option<RemoteVersion>, SyncError> {
         if data.len() as u64 > crate::storage::MAX_FILE_BYTES {
@@ -279,7 +313,7 @@ impl Backend for CloudBackend {
             let current = self.file_operation(&services, |client, folder| client.stat(path(folder, VAULT_FILE_NAME)));
             let unchanged = match (expect, current) {
                 (Expect::Absent, Ok(None) | Err(SyncError::NoRemote)) => true,
-                (Expect::Unchanged(expected), Ok(Some(entry))) => version(&entry).as_ref() == Some(expected),
+                (Expect::Unchanged(expected), Ok(Some(entry))) => version(&entry).is_some_and(|v| !v.changed_since(expected)),
                 (_, Err(e)) => return Err(e),
                 _ => false,
             };
@@ -305,7 +339,7 @@ impl Backend for CloudBackend {
             result => result,
         };
         let read_back = || self.file_operation(&services, |client, folder| client.read(path(folder, VAULT_FILE_NAME)));
-        let version = match result {
+        let mut ver = match result {
             Ok(entry) if !checked => version(&entry),
             // Another device's upload right after this one would show here: compare again rather than record it.
             Ok(_) => match read_back() {
@@ -319,10 +353,22 @@ impl Backend for CloudBackend {
             },
             Err(e) => return Err(e),
         };
+        // A WebDAV server that answers a fresh PUT with a weak ETag (such as Apache `mod_dav` within the first second)
+        // or no ETag causes `cloudset`'s read-back to return no version. Query `stat` and confirm the remote bytes still
+        // match `data` so the recorded version belongs to this upload, never a concurrent writer's.
+        if ver.is_none()
+            && let Ok(Some(stat_ver)) = self.stat_version(&services)
+        {
+            match read_back() {
+                Ok(Some(file)) if file.data == data => ver = version(&file.entry).or(Some(stat_ver)),
+                Ok(_) => return Err(SyncError::RemoteChanged),
+                Err(_) => return Err(SyncError::CommitUnconfirmed),
+            }
+        }
         let _ = self.file_operation(&services, |client, folder| {
             client.write(path(folder, METADATA_FILE_NAME), metadata.encode(), Precondition::None)
         });
-        Ok(version)
+        Ok(ver)
     }
 }
 

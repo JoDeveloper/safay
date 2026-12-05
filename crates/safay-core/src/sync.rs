@@ -31,10 +31,11 @@ pub enum RemoteVersion {
 }
 
 impl RemoteVersion {
-    fn changed_since(&self, last: &Self) -> bool {
+    /// Whether this version differs from `last`.
+    pub fn changed_since(&self, last: &Self) -> bool {
         match (self, last) {
             (Self::ModifiedAt { at }, Self::ModifiedAt { at: last }) => differs(*at, *last),
-            (Self::Revision { value }, Self::Revision { value: last }) => value != last,
+            (Self::Revision { value }, Self::Revision { value: last }) => !same_revision(value, last),
             _ => true,
         }
     }
@@ -97,6 +98,21 @@ pub enum SyncDecision {
 fn differs(value: SystemTime, reference: SystemTime) -> bool {
     let delta = value.duration_since(reference).or_else(|_| reference.duration_since(value)).unwrap_or_default();
     delta > TOLERANCE
+}
+
+/// Compares two remote revision identifiers. Exact equality always matches; HTTP/WebDAV servers (notably Apache
+/// `mod_dav`) also issue a weak entity-tag (`W/"…"`) right after a write and promote the same tag to strong (`"…"`) a
+/// second later without the resource changing, so a weak/strong pair with the same quoted tag counts as unchanged
+/// (RFC 9110 weak comparison).
+fn same_revision(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let quoted = |s: &str| {
+        let tag = s.strip_prefix("W/").unwrap_or(s);
+        tag.len() >= 2 && tag.starts_with('"') && tag.ends_with('"')
+    };
+    quoted(a) && quoted(b) && a.strip_prefix("W/").unwrap_or(a) == b.strip_prefix("W/").unwrap_or(b)
 }
 
 pub fn decide(local: Option<&LocalSnapshot>, remote: Option<&RemoteSnapshot>, marks: &SyncMarks) -> SyncDecision {
@@ -185,6 +201,19 @@ mod tests {
         assert_eq!(decide(Some(&l), Some(&r), &marks(50.0, rev("abc"))), SyncDecision::Upload);
         assert_eq!(decide(Some(&l), Some(&r), &marks(100.0, rev("abd"))), SyncDecision::Download);
         assert_eq!(decide(Some(&l), Some(&r), &marks(50.0, rev("abd"))), SyncDecision::Conflict);
+    }
+
+    #[test]
+    fn weak_and_strong_etags_with_the_same_quoted_tag_match() {
+        let l = local(b"l", 100.0);
+        let strong = remote(b"r", Some(rev("\"v1\"")));
+        let weak = remote(b"r", Some(rev("W/\"v1\"")));
+        assert_eq!(decide(Some(&l), Some(&strong), &marks(50.0, rev("W/\"v1\""))), SyncDecision::Upload);
+        assert_eq!(decide(Some(&l), Some(&weak), &marks(50.0, rev("\"v1\""))), SyncDecision::Upload);
+        assert_eq!(decide(Some(&l), Some(&weak), &marks(50.0, rev("W/\"v1\""))), SyncDecision::Upload);
+        assert_eq!(decide(Some(&l), Some(&strong), &marks(50.0, rev("W/\"v2\""))), SyncDecision::Conflict);
+        // Bare revisions are not quoted HTTP entity-tags and stay exact.
+        assert_eq!(decide(Some(&l), Some(&remote(b"r", Some(rev("v1")))), &marks(50.0, rev("W/v1"))), SyncDecision::Conflict);
     }
 
     #[test]

@@ -145,9 +145,9 @@ Remote storage receives only the encrypted vault and a metadata file with a devi
   opens in memory. Linking a location first checks it read-only and refuses to overwrite another vault's backup.
 - Conflicts show both sides and let the user merge, keep the local vault or use the backup; nothing is overwritten
   silently. Remote work runs outside the session lock, and results arriving after a lock are discarded.
-- Uploads that replace a backup are conditional on the version last compared. Google Drive and Synology cannot make a
-  write conditional, so Safay checks the version just before the upload and reads the result back; only another
-  device's upload within those moments can be replaced without a conflict.
+- Uploads that replace a backup are conditional on the version last compared. Google Drive, Synology and WebDAV servers
+  with weak ETags cannot make a write conditional, so Safay checks the version just before the upload and reads the
+  result back; only another device's upload within those moments can be replaced without a conflict.
 - **iCloud**: the private database, a zone `Safay`, one record whose asset is the encrypted envelope as is (device name
   and timestamp in `encryptedValues`). Every write is conditional on the record's change tag. Safay records the iCloud
   user's opaque ID when iCloud is chosen and stops syncing if the account changes. Silent pushes carry no data and only

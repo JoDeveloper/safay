@@ -547,12 +547,12 @@ impl Store {
             }
             Sheet::Add => self.add_tab.set(AddTab::Scan),
             Sheet::Backup => {
-                self.backup_page.set(if self.projection.with(|p| p.sync.status == safay_app::sync::Status::Conflict) {
-                    BackupPage::Conflict
-                } else {
-                    BackupPage::Overview
-                });
+                let conflict = self.projection.with(|p| p.sync.status == safay_app::sync::Status::Conflict);
+                self.backup_page.set(if conflict { BackupPage::Conflict } else { BackupPage::Overview });
                 self.review.set(None);
+                if conflict {
+                    self.load_review();
+                }
             }
             _ => {}
         }
