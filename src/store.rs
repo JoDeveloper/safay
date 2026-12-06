@@ -310,12 +310,13 @@ pub struct Store {
     pub updates: Signal<Option<platform::updates::Phase>>,
     /// Touch ID hardware is present and enrolled (checked when the window opens).
     pub biometrics: Signal<bool>,
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    /// A system biometric prompt (such as Windows Hello) is currently opening or waiting for confirmation.
+    pub biometric_prompting: Signal<bool>,
+    #[cfg_attr(not(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows")), allow(dead_code))]
     wrapping: Signal<bool>,
-    /// Windows: the epoch in which wrapping the key was canceled or failed. It asks for Windows Hello twice, so it is not
-    /// asked again until the vault locks or the switch is turned on.
+    /// Windows: the user turned on Windows Hello during onboarding before the vault existed; enroll once after it opens.
     #[cfg(target_os = "windows")]
-    wrap_gave_up: Signal<Option<u64>>,
+    pending_hello: Signal<bool>,
     pub login_error: Signal<Option<String>>,
     /// A folder chosen during first-run restore.
     pub restore_location: Signal<Option<safay_app::sync::Location>>,
@@ -455,9 +456,10 @@ impl Store {
             login_item: signal(None),
             updates: signal(None),
             biometrics: signal(false),
+            biometric_prompting: signal(false),
             wrapping: signal(false),
             #[cfg(target_os = "windows")]
-            wrap_gave_up: signal(None),
+            pending_hello: signal(false),
             login_error: signal(None),
             restore_location: signal(None),
             cloud_restore: signal(false),
@@ -628,7 +630,14 @@ impl Store {
         self.after_lock();
     }
     fn after_lock(self) {
-        // Locking, by hand or on its own, signs out of a NAS whose folders were being picked.
+        // Locking, by hand or on its own, signs out of a NAS whose folders were being picked, and cancels any
+        // in-flight Windows Hello dialog so it never outlives the unlocked session.
+        self.biometric_prompting.set(false);
+        #[cfg(target_os = "windows")]
+        {
+            self.pending_hello.set(false);
+            platform::biometric::cancel();
+        }
         self.release_held();
         self.clear();
         self.toast.set(None);
@@ -916,6 +925,10 @@ impl Store {
     }
     /// `confirmed` is the user's answer to the fair-strength alert.
     pub fn create(self, confirmed: bool) {
+        #[cfg(target_os = "windows")]
+        if self.preferences.with(|p| p.touch_id) {
+            self.pending_hello.set(true);
+        }
         let f = self.form.get();
         self.dispatch(true, move |s| {
             s.create(&f.new_password, confirmed)?;
@@ -1470,6 +1483,10 @@ impl Store {
     /// a wrong export password is reported as such whichever master password is chosen; `confirmed` answers the
     /// fair-strength alert ([`Self::export_strength`]).
     pub fn restore_export(self, confirmed: bool) {
+        #[cfg(target_os = "windows")]
+        if self.preferences.with(|p| p.touch_id) {
+            self.pending_hello.set(true);
+        }
         let f = self.form.get();
         let bytes = self.file.get();
         let master = if self.use_export_password.get() { f.password.clone() } else { f.new_password.clone() };
@@ -3141,6 +3158,10 @@ impl Store {
     }
     pub fn restore_from_location(self) {
         let Some(folder) = self.restore_location.get() else { return };
+        #[cfg(target_os = "windows")]
+        if self.preferences.with(|p| p.touch_id) {
+            self.pending_hello.set(true);
+        }
         let password = self.form.with(|f| f.password.clone());
         let controller = self.controller.get();
         let epoch = controller.epoch();
@@ -3173,6 +3194,22 @@ impl Store {
     pub fn touch_id_ready(self) -> bool {
         self.biometrics.get() && self.preferences.with(|p| p.touch_id) && self.projection.with(|p| p.biometric)
     }
+    /// Whether the biometric switch in Settings reads as on. On Windows, enrolling requires an interactive Hello prompt
+    /// (not silent key wrapping), so the switch reflects whether a wrapped key is actually stored and usable.
+    pub fn touch_id_switch_on(self) -> bool {
+        #[cfg(target_os = "windows")]
+        {
+            self.touch_id_ready()
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            self.biometrics.get() && self.preferences.with(|p| p.touch_id)
+        }
+    }
+    /// Whether biometric key enrollment is currently in progress.
+    pub fn biometric_busy(self) -> bool {
+        self.wrapping.get()
+    }
     pub fn check_biometrics(self) {
         #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows"))]
         if crate::hosted() {
@@ -3180,15 +3217,27 @@ impl Store {
         }
     }
     /// Keeps a hardware-wrapped copy of the key while Touch ID is on (after unlock, creation, a password change).
+    /// On Windows, wrapping requires an interactive Windows Hello prompt, so it runs only when explicitly requested
+    /// (by turning the switch on in Settings, or once right after onboarding if the user opted in there).
     fn maybe_wrap_key(self) {
-        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", target_os = "windows"))]
+        #[cfg(target_os = "windows")]
+        {
+            if self.surface == Surface::Main
+                && self.pending_hello.get()
+                && self.biometrics.get()
+                && self.projection.with(|p| p.unlocked && !p.biometric)
+                && !self.wrapping.get()
+            {
+                self.pending_hello.set(false);
+                self.enable_windows_hello();
+            }
+        }
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
         {
             let wanted = self.surface == Surface::Main
                 && self.biometrics.get()
                 && self.preferences.with(|p| p.touch_id)
                 && self.projection.with(|p| p.unlocked && !p.biometric);
-            #[cfg(target_os = "windows")]
-            let wanted = wanted && self.wrap_gave_up.get() != Some(self.controller.get().epoch());
             if !wanted || self.wrapping.get() {
                 return;
             }
@@ -3200,31 +3249,119 @@ impl Store {
                 let saved = blocking(move || {
                     let key = c.run(epoch, |s| s.key_material())?;
                     let file = platform::biometric::seal(&key).map_err(|_| Error::Crypto)?;
-                    let saved = c.run(epoch, |s| s.set_biometric(Some(&file)));
-                    // The vault locked during the prompts: nothing keeps the new passkey's wrapped key.
-                    #[cfg(target_os = "windows")]
-                    if saved.is_err() {
-                        platform::biometric::discard(&file);
-                    }
-                    saved
+                    c.run(epoch, |s| s.set_biometric(Some(&file)))
                 })
                 .await;
                 self.wrapping.set(false);
-                #[cfg(target_os = "windows")]
-                if !saved.is_ok_and(|r| r.is_ok()) {
-                    self.wrap_gave_up.set(Some(epoch));
-                }
-                #[cfg(not(target_os = "windows"))]
                 let _ = saved;
                 self.refresh();
             });
         }
     }
+    /// Windows: enrolls a new platform passkey and atomically writes `biometric-key.json` together with `touch_id = true`.
+    /// Canceling, failing, or locking during the prompt leaves the switch off and discards any uncommitted passkey.
+    #[cfg(target_os = "windows")]
+    fn enable_windows_hello(self) {
+        if !self.biometrics.get() || !self.projection.with(|p| p.unlocked) {
+            return;
+        }
+        if self.wrapping.get() {
+            platform::biometric::raise();
+            return;
+        }
+        self.wrapping.set(true);
+        let controller = self.controller.get();
+        let epoch = controller.epoch();
+        self.task(async move {
+            enum Outcome {
+                Saved,
+                Prompt(platform::biometric::Failure),
+                Stale,
+            }
+            let c = controller.clone();
+            let outcome = blocking(move || {
+                let Ok(key) = c.run(epoch, |s| s.key_material()) else {
+                    return Outcome::Stale;
+                };
+                let file = match platform::biometric::seal(&key) {
+                    Ok(file) => file,
+                    Err(failure) => return Outcome::Prompt(failure),
+                };
+                let saved = c.run(epoch, |s| {
+                    s.set_biometric(Some(&file))?;
+                    let mut p = s.preferences();
+                    p.touch_id = true;
+                    s.set_preferences(p)?;
+                    Ok(())
+                });
+                if saved.is_err() {
+                    platform::biometric::discard(&file);
+                    Outcome::Stale
+                } else {
+                    Outcome::Saved
+                }
+            })
+            .await;
+            self.wrapping.set(false);
+            match outcome {
+                Ok(Outcome::Saved) => self.refresh(),
+                other => {
+                    // Roll back any opted-in preference (for example from onboarding) if enrollment did not finish.
+                    let rollback_epoch = controller.epoch();
+                    if self.preferences.with(|p| p.touch_id) {
+                        let c = controller.clone();
+                        let _ = blocking(move || {
+                            c.run(rollback_epoch, |s| {
+                                let mut p = s.preferences();
+                                if p.touch_id {
+                                    p.touch_id = false;
+                                    s.set_preferences(p)?;
+                                }
+                                Ok(())
+                            })
+                        })
+                        .await;
+                    }
+                    if let Ok(Outcome::Prompt(failure)) = other
+                        && self.unlocked()
+                    {
+                        use platform::biometric::Failure as F;
+                        match failure {
+                            F::Cancelled | F::Fallback => {}
+                            F::Lockout => self.show_toast(Tone::Error, self.label("Windows Hello is locked; use master password")),
+                            F::Unavailable => {
+                                self.show_toast(Tone::Error, self.label("This PC doesn’t support Windows Hello or it’s unavailable"))
+                            }
+                            F::Failed | F::Stale => {
+                                self.show_toast(Tone::Error, self.label("Windows Hello failed; try again or enter master password"))
+                            }
+                        }
+                    }
+                    self.refresh();
+                }
+            }
+        });
+    }
     /// Turning Touch ID off deletes the wrapped key in the same operation; turning it on wraps it again once unlocked.
     pub fn set_touch_id(self, on: bool) {
         #[cfg(target_os = "windows")]
-        if on {
-            self.wrap_gave_up.set(None);
+        {
+            if !self.projection.with(|p| p.exists) {
+                self.pending_hello.set(on);
+                self.dispatch(true, move |s| {
+                    let mut p = s.preferences();
+                    p.touch_id = on;
+                    s.set_preferences(p)?;
+                    Ok(Payload::Silent)
+                });
+                return;
+            }
+            if on {
+                self.enable_windows_hello();
+                return;
+            }
+            self.pending_hello.set(false);
+            platform::biometric::cancel();
         }
         self.dispatch(true, move |s| {
             #[cfg(target_os = "windows")]
@@ -3248,6 +3385,14 @@ impl Store {
             if let Ok(Some(file)) = s.biometric() {
                 platform::biometric::discard(&file);
             }
+            #[cfg(target_os = "windows")]
+            {
+                let mut p = s.preferences();
+                if p.touch_id {
+                    p.touch_id = false;
+                    let _ = s.set_preferences(p);
+                }
+            }
             s.set_biometric(None)?;
             Ok(Payload::Silent)
         });
@@ -3268,6 +3413,15 @@ impl Store {
             // Only macOS has the in-place view.
             #[cfg(not(target_os = "macos"))]
             let _ = in_place;
+            let tracks_prompt = in_place.is_none();
+            if tracks_prompt && self.biometric_prompting.get() {
+                #[cfg(target_os = "windows")]
+                platform::biometric::raise();
+                return;
+            }
+            if tracks_prompt {
+                self.biometric_prompting.set(true);
+            }
             let controller = self.controller.get();
             let epoch = controller.epoch();
             // Android's prompt shows the reason as its title, and its other button hands over to the master password.
@@ -3300,6 +3454,9 @@ impl Store {
                     platform::biometric::open(&file, &reason, &cancel)
                 })
                 .await;
+                if tracks_prompt {
+                    self.biometric_prompting.set(false);
+                }
                 #[cfg(target_os = "windows")]
                 if panel {
                     crate::desktop::menu_open(false);

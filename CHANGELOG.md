@@ -18,6 +18,7 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ### Fixed
 
+- On Windows, "Unlock with Windows Hello" stays off until you turn it on, asks once on Windows 11, cancels when the vault locks, and shows progress while the system prompt opens.
 - On Windows, copied codes clear from the clipboard when the timer ends, and typing or clicking in Safay keeps it unlocked.
 - On Windows, "Backup & Sync" and "Restore a backup" no longer list iCloud.
 - On WebDAV servers that issue weak ETags right after an upload, consecutive changes upload without a false sync conflict.

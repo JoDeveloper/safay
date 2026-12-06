@@ -8,7 +8,7 @@
 use base64::Engine;
 use safay_app::Zeroizing;
 use std::sync::{
-    Arc, OnceLock,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
@@ -38,6 +38,8 @@ pub enum Failure {
 }
 
 const API_WITH_HMAC: u32 = 4;
+const API_WITH_CREATE_PRF: u32 = 8;
+const HMAC_SECRET_VALUES_FLAG: u32 = 0x0010_0000;
 const HMAC_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
@@ -61,9 +63,10 @@ type FreeAssertFn = unsafe extern "system" fn(*mut Assertion);
 type DeleteFn = unsafe extern "system" fn(u32, *const u8) -> i32;
 type ListFn = unsafe extern "system" fn(*const ListOptions, *mut *mut CredentialDetailsList) -> i32;
 type FreeListFn = unsafe extern "system" fn(*mut CredentialDetailsList);
+type GetCancelIdFn = unsafe extern "system" fn(*mut Guid) -> i32;
+type CancelOpFn = unsafe extern "system" fn(*const Guid) -> i32;
 
 struct Api {
-    #[allow(dead_code)]
     version: u32,
     available: AvailableFn,
     make: MakeFn,
@@ -73,6 +76,17 @@ struct Api {
     delete: DeleteFn,
     /// Listing the platform's passkeys, to remove the ones a new key replaces. Optional: without it none are removed.
     list: Option<(ListFn, FreeListFn)>,
+    /// Canceling an in-flight system prompt when the vault locks. Optional on older DLLs.
+    cancel: Option<(GetCancelIdFn, CancelOpFn)>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Guid {
+    data1: u32,
+    data2: u16,
+    data3: u16,
+    data4: [u8; 8],
 }
 
 #[repr(C)]
@@ -143,8 +157,25 @@ struct MakeOptions {
     user_verification: u32,
     attestation: u32,
     flags: u32,
-    cancellation: *mut std::ffi::c_void,
+    cancellation: *mut Guid,
     exclude_list: *mut std::ffi::c_void,
+    // Version 4
+    enterprise_attestation: u32,
+    large_blob_support: u32,
+    prefer_resident: i32,
+    // Version 5
+    browser_private: i32,
+    // Version 6
+    enable_prf: i32,
+    // Version 7
+    linked_device: *mut std::ffi::c_void,
+    cb_json_ext: u32,
+    json_ext: *mut u8,
+    // Version 8: evaluate hmac-secret during credential creation (one Hello prompt instead of two).
+    prf_global_eval: *mut HmacSalt,
+    credential_hints_count: u32,
+    credential_hints: *const *const u16,
+    third_party_payment: i32,
 }
 #[repr(C)]
 struct HmacSalt {
@@ -170,13 +201,21 @@ struct GetOptions {
     flags: u32,
     u2f_app: *const u16,
     u2f_used: *mut i32,
-    cancellation: *mut std::ffi::c_void,
+    cancellation: *mut Guid,
     allow_list: *mut std::ffi::c_void,
     large_blob_op: u32,
     cb_large_blob: u32,
     large_blob: *mut u8,
     salts: *mut SaltValues,
     browser_private: i32,
+    // Version 7
+    linked_device: *mut std::ffi::c_void,
+    auto_fill: i32,
+    cb_json_ext: u32,
+    json_ext: *mut u8,
+    // Version 8
+    credential_hints_count: u32,
+    credential_hints: *const *const u16,
 }
 /// `WEBAUTHN_GET_CREDENTIALS_OPTIONS`, version 1.
 #[repr(C)]
@@ -211,6 +250,22 @@ struct Attestation {
     object: *mut u8,
     cb_credential: u32,
     credential: *mut u8,
+    // Version 2
+    extensions: Extensions,
+    // Version 3
+    used_transport: u32,
+    // Version 4
+    ep_att: i32,
+    large_blob_supported: i32,
+    resident_key: i32,
+    // Version 5
+    prf_enabled: i32,
+    // Version 6
+    cb_unsigned_ext_outputs: u32,
+    unsigned_ext_outputs: *mut u8,
+    // Version 7: hmac-secret evaluated at creation time.
+    hmac: *mut HmacSalt,
+    third_party_payment: i32,
 }
 #[repr(C)]
 struct Assertion {
@@ -272,6 +327,12 @@ fn api() -> Option<&'static Api> {
                 }
                 _ => None,
             },
+            cancel: match (proc(b"WebAuthNGetCancellationId\0"), proc(b"WebAuthNCancelCurrentOperation\0")) {
+                (Some(get_id), Some(cancel_op)) => {
+                    Some((std::mem::transmute::<Proc, GetCancelIdFn>(get_id), std::mem::transmute::<Proc, CancelOpFn>(cancel_op)))
+                }
+                _ => None,
+            },
         })
     })
     .as_ref()
@@ -311,19 +372,89 @@ fn failure(hr: i32) -> Failure {
 /// One Hello prompt at a time. A press while a prompt is open brings that prompt forward instead.
 struct Held;
 static HELD: AtomicBool = AtomicBool::new(false);
+static CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
+static ACTIVE_CANCEL: Mutex<Option<Guid>> = Mutex::new(None);
 impl Held {
     fn try_lock() -> Result<Self, Failure> {
         if HELD.swap(true, Ordering::AcqRel) {
             raise_dialog();
             Err(Failure::Cancelled)
         } else {
+            CANCEL_REQUESTED.store(false, Ordering::Release);
             Ok(Held)
         }
     }
 }
 impl Drop for Held {
     fn drop(&mut self) {
+        if let Ok(mut slot) = ACTIVE_CANCEL.lock() {
+            *slot = None;
+        }
+        CANCEL_REQUESTED.store(false, Ordering::Release);
         HELD.store(false, Ordering::Release);
+    }
+}
+
+/// Registers a cancellation GUID for one WebAuthn call and clears it when the call returns.
+struct CancelGuard(Option<Guid>);
+impl CancelGuard {
+    fn begin(api: &Api) -> Result<Self, Failure> {
+        if CANCEL_REQUESTED.load(Ordering::Acquire) {
+            return Err(Failure::Cancelled);
+        }
+        let mut guid = Guid::default();
+        let registered = if let Some((get_id, _)) = api.cancel {
+            // SAFETY: writes a 16-byte GUID; failure simply leaves cancellation unset.
+            let ok = unsafe { get_id(&mut guid) >= 0 };
+            ok.then_some(guid)
+        } else {
+            None
+        };
+        if let Ok(mut slot) = ACTIVE_CANCEL.lock() {
+            *slot = registered;
+        }
+        if CANCEL_REQUESTED.load(Ordering::Acquire) {
+            if let Ok(mut slot) = ACTIVE_CANCEL.lock() {
+                *slot = None;
+            }
+            return Err(Failure::Cancelled);
+        }
+        Ok(Self(registered))
+    }
+    fn as_ptr(&mut self) -> *mut Guid {
+        match &mut self.0 {
+            Some(guid) => guid as *mut Guid,
+            None => std::ptr::null_mut(),
+        }
+    }
+}
+impl Drop for CancelGuard {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = ACTIVE_CANCEL.lock() {
+            *slot = None;
+        }
+    }
+}
+
+/// Brings an open Windows Hello prompt in front of other windows, if one is visible.
+pub fn raise() {
+    let _ = raise_dialog();
+}
+
+/// Cancels any in-flight Windows Hello prompt (for example when the vault locks during setup).
+pub fn cancel() {
+    if !HELD.load(Ordering::Acquire) {
+        return;
+    }
+    CANCEL_REQUESTED.store(true, Ordering::Release);
+    let guid = ACTIVE_CANCEL.lock().ok().and_then(|slot| *slot);
+    if let (Some(guid), Some(api)) = (guid, api())
+        && let Some((_, cancel_op)) = api.cancel
+    {
+        // SAFETY: `guid` is a valid GUID returned by `WebAuthNGetCancellationId`.
+        unsafe {
+            let _ = cancel_op(&guid);
+        }
     }
 }
 
@@ -396,11 +527,12 @@ fn bring_prompt_forward() -> Arc<AtomicBool> {
     unsafe { AllowSetForegroundWindow(ASFW_ANY) };
     let watching = done.clone();
     let _ = std::thread::Builder::new().name("windows-hello-raise".into()).spawn(move || {
-        for _ in 0..60 {
+        // Poll tightly during the first 300 ms so the dialog is raised as soon as Windows creates it.
+        for step in 0..70 {
             if watching.load(Ordering::Acquire) || raise_dialog() {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(50));
+            std::thread::sleep(Duration::from_millis(if step < 20 { 15 } else { 50 }));
         }
     });
     done
@@ -455,6 +587,8 @@ fn release(credential: &[u8], salt: &mut [u8]) -> Result<Zeroizing<Vec<u8>>, Fai
     let rp = wide(&rp_id);
     let kind = wide("public-key");
     let hash = wide("SHA-256");
+    let hint = wide("client-device");
+    let hints = [hint.as_ptr()];
     let mut challenge = [0u8; 16];
     if !random(&mut challenge) {
         return Err(Failure::Unavailable);
@@ -469,35 +603,48 @@ fn release(credential: &[u8], salt: &mut [u8]) -> Result<Zeroizing<Vec<u8>>, Fai
     let allow = Credentials { count: 1, items: &mut cred };
     let mut hmac = HmacSalt { cb_first: salt.len() as u32, first: salt.as_mut_ptr(), cb_second: 0, second: std::ptr::null_mut() };
     let mut salts = SaltValues { global: &mut hmac, count: 0, list: std::ptr::null_mut() };
+    let mut cancel = CancelGuard::begin(api)?;
+    let use_v8 = api.version >= API_WITH_CREATE_PRF;
     let options = GetOptions {
-        version: 6,
+        version: if use_v8 { 8 } else { 6 },
         timeout: 60_000,
         allow,
         extensions: Extensions { count: 0, items: std::ptr::null_mut() },
         attachment: 1,
         user_verification: 1,
         // Raw 32-byte salts, not the PRF hash of them: the same salt releases the same key.
-        flags: 0x0010_0000,
+        flags: HMAC_SECRET_VALUES_FLAG,
         u2f_app: std::ptr::null(),
         u2f_used: std::ptr::null_mut(),
-        cancellation: std::ptr::null_mut(),
+        cancellation: cancel.as_ptr(),
         allow_list: std::ptr::null_mut(),
         large_blob_op: 0,
         cb_large_blob: 0,
         large_blob: std::ptr::null_mut(),
         salts: &mut salts,
         browser_private: 0,
+        linked_device: std::ptr::null_mut(),
+        auto_fill: 0,
+        cb_json_ext: 0,
+        json_ext: std::ptr::null_mut(),
+        credential_hints_count: if use_v8 { hints.len() as u32 } else { 0 },
+        credential_hints: if use_v8 { hints.as_ptr() } else { std::ptr::null() },
     };
     let client = ClientData { version: 1, cb_json: json.len() as u32, json: json.as_mut_ptr(), hash: hash.as_ptr() };
     let mut assertion: *mut Assertion = std::ptr::null_mut();
     // SAFETY: every pointer lives until the call returns, and the assertion is freed below.
     let hr = prompting(|| unsafe { (api.get)(prompt_window(), rp.as_ptr(), &client, &options, &mut assertion) });
+    drop(cancel);
     if hr < 0 || assertion.is_null() {
         return Err(failure(hr));
     }
     let secret = unsafe {
         // `pHmacSecret` came with version 4 of the assertion.
-        let got = if (*assertion).version >= 4 && !(*assertion).hmac.is_null() && (*(*assertion).hmac).cb_first == HMAC_LEN as u32 {
+        let got = if (*assertion).version >= 4
+            && !(*assertion).hmac.is_null()
+            && !(*(*assertion).hmac).first.is_null()
+            && (*(*assertion).hmac).cb_first == HMAC_LEN as u32
+        {
             let src = std::slice::from_raw_parts((*(*assertion).hmac).first, HMAC_LEN);
             let mut out = Zeroizing::new(vec![0u8; HMAC_LEN]);
             out.copy_from_slice(src);
@@ -511,8 +658,9 @@ fn release(credential: &[u8], salt: &mut [u8]) -> Result<Zeroizing<Vec<u8>>, Fai
     secret.ok_or(Failure::Failed)
 }
 
-/// Wraps the vault key under a new Hello credential. One prompt creates it; a second releases the wrapping key. The
-/// passkeys made for earlier keys go (a changed password or a restored backup drops the wrapped key, not its passkey).
+/// Wraps the vault key under a new Hello credential. On WebAuthn API 8+, credential creation evaluates hmac-secret in
+/// the same prompt (one Hello confirmation); older APIs fall back to a second prompt. Earlier passkeys for this app are
+/// removed only after the new wrapped key is built.
 pub fn seal(vault_key: &[u8]) -> Result<Vec<u8>, Failure> {
     let _held = Held::try_lock()?;
     let vault_key = Zeroizing::new(vault_key.to_vec());
@@ -524,7 +672,6 @@ fn seal_here(vault_key: &[u8]) -> Result<Vec<u8>, Failure> {
     if !available() {
         return Err(Failure::Unavailable);
     }
-    remove_others(api);
     let rp_id = rp_id();
     let origin = rp_id.clone();
     let rp_id = wide(&rp_id);
@@ -533,6 +680,8 @@ fn seal_here(vault_key: &[u8]) -> Result<Vec<u8>, Failure> {
     let kind = wide("public-key");
     let hash = wide("SHA-256");
     let ext_id = wide("hmac-secret");
+    let hint = wide("client-device");
+    let hints = [hint.as_ptr()];
     let mut user_id = [0u8; 16];
     let mut salt = Zeroizing::new(vec![0u8; HMAC_LEN]);
     if !random(&mut user_id) || !random(&mut salt) {
@@ -561,8 +710,11 @@ fn seal_here(vault_key: &[u8]) -> Result<Vec<u8>, Failure> {
         icon: std::ptr::null(),
         display: user_name.as_ptr(),
     };
+    let mut hmac = HmacSalt { cb_first: salt.len() as u32, first: salt.as_mut_ptr(), cb_second: 0, second: std::ptr::null_mut() };
+    let use_v8 = api.version >= API_WITH_CREATE_PRF;
+    let mut cancel = CancelGuard::begin(api)?;
     let options = MakeOptions {
-        version: 3,
+        version: if use_v8 { 8 } else { 3 },
         timeout: 60_000,
         exclude: Credentials { count: 0, items: std::ptr::null_mut() },
         extensions: Extensions { count: 1, items: &mut extension },
@@ -570,45 +722,81 @@ fn seal_here(vault_key: &[u8]) -> Result<Vec<u8>, Failure> {
         resident: 1,
         user_verification: 1,
         attestation: 1,
-        flags: 0,
-        cancellation: std::ptr::null_mut(),
+        flags: if use_v8 { HMAC_SECRET_VALUES_FLAG } else { 0 },
+        cancellation: cancel.as_ptr(),
         exclude_list: std::ptr::null_mut(),
+        enterprise_attestation: 0,
+        large_blob_support: 0,
+        prefer_resident: 0,
+        browser_private: 0,
+        enable_prf: if use_v8 { 1 } else { 0 },
+        linked_device: std::ptr::null_mut(),
+        cb_json_ext: 0,
+        json_ext: std::ptr::null_mut(),
+        prf_global_eval: if use_v8 { &mut hmac } else { std::ptr::null_mut() },
+        credential_hints_count: if use_v8 { hints.len() as u32 } else { 0 },
+        credential_hints: if use_v8 { hints.as_ptr() } else { std::ptr::null() },
+        third_party_payment: 0,
     };
     let client = ClientData { version: 1, cb_json: json.len() as u32, json: json.as_mut_ptr(), hash: hash.as_ptr() };
     let mut attestation: *mut Attestation = std::ptr::null_mut();
     // SAFETY: the inputs live for the call. The attestation is copied, then freed.
     let hr = prompting(|| unsafe { (api.make)(prompt_window(), &rp, &user, &params, &client, &options, &mut attestation) });
+    drop(cancel);
     if hr < 0 || attestation.is_null() {
         return Err(failure(hr));
     }
-    let credential = unsafe {
+    let (credential, created_secret) = unsafe {
         let id = if (*attestation).cb_credential > 0 && !(*attestation).credential.is_null() {
             Some(std::slice::from_raw_parts((*attestation).credential, (*attestation).cb_credential as usize).to_vec())
         } else {
             None
         };
+        // `pHmacSecret` came with version 7 of the attestation (API 8+ creation-time PRF / hmac-secret).
+        let secret = if (*attestation).version >= 7
+            && !(*attestation).hmac.is_null()
+            && !(*(*attestation).hmac).first.is_null()
+            && (*(*attestation).hmac).cb_first == HMAC_LEN as u32
+        {
+            let src = std::slice::from_raw_parts((*(*attestation).hmac).first, HMAC_LEN);
+            let mut out = Zeroizing::new(vec![0u8; HMAC_LEN]);
+            out.copy_from_slice(src);
+            Some(out)
+        } else {
+            None
+        };
         (api.free_att)(attestation);
-        id
+        (id, secret)
     };
     let Some(credential) = credential else { return Err(Failure::Failed) };
-    let wrapping = match release(&credential, &mut salt) {
-        Ok(key) => key,
-        Err(error) => {
-            discard_id(&credential);
-            return Err(error);
-        }
+    let wrapping = match created_secret {
+        Some(key) => key,
+        None => match release(&credential, &mut salt) {
+            Ok(key) => key,
+            Err(error) => {
+                discard_id(&credential);
+                return Err(error);
+            }
+        },
     };
-    let (nonce, tag, ciphertext) = encrypt(&wrapping, vault_key).ok_or(Failure::Failed)?;
+    let Some((nonce, tag, ciphertext)) = encrypt(&wrapping, vault_key) else {
+        discard_id(&credential);
+        return Err(Failure::Failed);
+    };
     let b64 = base64::engine::general_purpose::STANDARD;
-    serde_json::to_vec(&serde_json::json!({
+    let Ok(encoded) = serde_json::to_vec(&serde_json::json!({
         "version": 1,
-        "credential": b64.encode(credential),
+        "credential": b64.encode(&credential),
         "salt": b64.encode(&*salt),
         "nonce": b64.encode(nonce),
         "tag": b64.encode(tag),
         "ciphertext": b64.encode(ciphertext),
-    }))
-    .map_err(|_| Failure::Failed)
+    })) else {
+        discard_id(&credential);
+        return Err(Failure::Failed);
+    };
+    remove_others(api, &credential);
+    Ok(encoded)
 }
 
 /// Asks for Windows Hello, then unwraps the vault key. Blocks: run off the UI thread. `reason` and `cancel_title` are
@@ -648,8 +836,8 @@ fn discard_id(id: &[u8]) {
     unsafe { (api.delete)(id.len() as u32, id.as_ptr()) };
 }
 
-/// Deletes this relying party's passkeys: before a new key is wrapped, none of them opens anything any more.
-fn remove_others(api: &Api) {
+/// Deletes this relying party's earlier passkeys after a new one has been sealed, keeping `keep`.
+fn remove_others(api: &Api, keep: &[u8]) {
     let Some((list, free)) = api.list else { return };
     let rp = wide(&rp_id());
     let options = ListOptions { version: 1, rp_id: rp.as_ptr(), browser_private: 0 };
@@ -669,7 +857,9 @@ fn remove_others(api: &Api) {
         ids
     };
     for id in ids {
-        discard_id(&id);
+        if id.as_slice() != keep {
+            discard_id(&id);
+        }
     }
 }
 
@@ -769,13 +959,26 @@ mod tests {
     use super::*;
     #[test]
     fn webauthn_option_structs_match_the_header() {
-        // Version 3 of the make options ends at the exclude list; version 6 of the get options ends at the private bit.
-        // A shorter struct makes Windows read past it, and the prompt fails or shows only sometimes.
-        assert_eq!(std::mem::size_of::<MakeOptions>(), 80);
-        assert_eq!(std::mem::size_of::<GetOptions>(), 120);
+        // Struct layouts match Microsoft's `webauthn.h` (x86_64/aarch64): v3/v8 for MakeOptions, v6/v8 for GetOptions,
+        // v7 for Attestation (creation-time hmac-secret), and v4 for Assertion.
+        assert_eq!(std::mem::size_of::<Guid>(), 16);
+        assert_eq!(std::mem::offset_of!(MakeOptions, exclude_list), 72);
+        assert_eq!(std::mem::offset_of!(MakeOptions, prf_global_eval), 128);
+        assert_eq!(std::mem::offset_of!(MakeOptions, credential_hints), 144);
+        assert_eq!(std::mem::size_of::<MakeOptions>(), 160);
+        assert_eq!(std::mem::offset_of!(GetOptions, browser_private), 112);
+        assert_eq!(std::mem::offset_of!(GetOptions, credential_hints), 152);
+        assert_eq!(std::mem::size_of::<GetOptions>(), 160);
+        assert_eq!(std::mem::offset_of!(Attestation, hmac), 144);
+        assert_eq!(std::mem::size_of::<Attestation>(), 160);
         assert_eq!(std::mem::offset_of!(Assertion, hmac), 112);
         assert_eq!(std::mem::size_of::<ListOptions>(), 24);
         assert_eq!(std::mem::offset_of!(CredentialDetailsList, items), 8);
+    }
+    #[test]
+    fn cancel_without_active_prompt_is_a_no_op() {
+        cancel();
+        assert!(!CANCEL_REQUESTED.load(Ordering::Acquire));
     }
     #[test]
     fn preview_passkeys_have_their_own_relying_party() {

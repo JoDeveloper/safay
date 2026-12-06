@@ -57,6 +57,7 @@ pub fn unlock_form(s: Store, panel: bool) -> impl IntoElement {
                         .get()
                         .map(|e| s.label(crate::i18n::error_key(e)))
                         .or_else(|| s.status.get().map(|st| st.text))
+                        .or_else(|| (cfg!(windows) && s.biometric_prompting.get()).then(|| s.label("Opening Windows Hello…")))
                         .unwrap_or_else(|| " ".into())
                 }
             })
@@ -64,11 +65,13 @@ pub fn unlock_form(s: Store, panel: bool) -> impl IntoElement {
             .max_w(px(280.0))
             .text_center()
             .text_size(px(11.5))
-            // Errors and the wait in red; a hint (the panel's "Unlock Safay first") in the secondary color.
+            // Errors and the wait in red; a hint (the panel's "Unlock Safay first" or "Opening Windows Hello…") in the
+            // secondary color.
             .text_color(move || {
                 let hint = s.projection.with(|p| p.waiting) == 0
                     && s.error.get().is_none()
-                    && s.status.get().is_some_and(|st| st.tone == crate::store::Tone::Info);
+                    && (s.status.get().is_some_and(|st| st.tone == crate::store::Tone::Info)
+                        || (s.status.get().is_none() && cfg!(windows) && s.biometric_prompting.get()));
                 if hint { theme().muted_foreground } else { theme().destructive }
             }),
         )
@@ -100,6 +103,25 @@ fn touch_id_button(s: Store, panel: bool) -> impl IntoElement {
             }
         });
     }
+    // Windows: while WebAuthn's Hello prompt is opening or waiting, breathe the glyph and spin a thin ring around the button.
+    let prompting = move || cfg!(windows) && s.biometric_prompting.get();
+    let breath = motion();
+    effect(move || {
+        if prompting() && !reduce_motion() {
+            let _ = breath.play(
+                MotionSpec::from(MotionPreset::Breathe)
+                    .values(MotionChannel::Scale, [1.0, 1.15])
+                    .values(MotionChannel::Opacity, [1.0, 0.65])
+                    .timing(|mut t| {
+                        t.duration_ms = 1000.0;
+                        t
+                    }),
+            );
+        } else {
+            breath.stop();
+            breath.reset();
+        }
+    });
     view()
         .absolute()
         .right(px(offset))
@@ -110,13 +132,14 @@ fn touch_id_button(s: Store, panel: bool) -> impl IntoElement {
                     Some(s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }))
                 })
                 .disabled(move || s.busy.get())
+                .relative()
                 .size(px(size))
                 .rounded_full()
                 .items_center()
                 .justify_center()
                 .bg(move || tok("glass"))
                 .border_1()
-                .border_color(move || tok("separator").opacity(0.5))
+                .border_color(move || if prompting() { tok("touchid").opacity(0.35) } else { tok("separator").opacity(0.5) })
                 .shadow([soft_shadow(4.0, 8.0, 0.10)])
                 .text_color(move || tok("touchid"))
                 .hover(|st| st.scale(1.08))
@@ -124,7 +147,15 @@ fn touch_id_button(s: Store, panel: bool) -> impl IntoElement {
                 .focus(|st| st.border_color(move || theme().ring))
                 .on_press(move || s.unlock_touch_id())
                 // Fills the circle as the system's Touch ID prompt does.
-                .child(crate::icons::touch_id_glyph(size * 0.7)),
+                .child(view().bind_motion(&breath).child(crate::icons::touch_id_glyph(size * 0.7)))
+                .child(when(prompting, move || {
+                    view()
+                        .absolute()
+                        .top(px(0.0))
+                        .left(px(0.0))
+                        .pointer_events(PointerEvents::None)
+                        .child(ring_spinner(size, move || tok("touchid")))
+                })),
         )
         .into_element()
 }

@@ -658,7 +658,9 @@ fn security(s: Store) -> impl IntoElement {
                     s,
                     if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" },
                     Some(Box::new(move || {
-                        s.label(if s.biometrics.get() {
+                        s.label(if cfg!(windows) && s.biometric_busy() {
+                            "Opening Windows Hello…"
+                        } else if s.biometrics.get() {
                             "You can always use your master password instead"
                         } else if cfg!(windows) {
                             "Windows Hello is unavailable or not set up"
@@ -666,12 +668,17 @@ fn security(s: Store) -> impl IntoElement {
                             "Touch ID is unavailable or not enrolled on this Mac"
                         })
                     })),
-                    switch_control(
-                        move || s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }),
-                        move || s.biometrics.get() && s.preferences.get().touch_id,
-                        move || !s.biometrics.get() || s.busy.get(),
-                        move |v| s.set_touch_id(v),
-                    ),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(when(move || cfg!(windows) && s.biometric_busy(), move || spinner_in(14.0, move || tok("touchid"))))
+                        .child(switch_control(
+                            move || s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Unlock with Touch ID" }),
+                            move || s.touch_id_switch_on(),
+                            move || !s.biometrics.get() || s.busy.get() || s.biometric_busy(),
+                            move |v| s.set_touch_id(v),
+                        )),
                 )
                 .into_element(),
             );

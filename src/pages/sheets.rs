@@ -1711,24 +1711,38 @@ pub fn auth_dialog(s: Store) -> impl IntoElement {
                             move || s.touch_id_ready(),
                             // The lock screen's Touch ID button at the menu bar panel's proportions.
                             move || {
+                                let prompting = move || cfg!(windows) && s.biometric_prompting.get();
                                 view().absolute().right(px(-7.0)).bottom(px(-7.0)).child(
                                     button()
-                                        .accessibility_label(move || Some(s.label("Use Touch ID")))
+                                        .accessibility_label(move || {
+                                            Some(s.label(if cfg!(windows) { "Unlock with Windows Hello" } else { "Use Touch ID" }))
+                                        })
                                         .disabled(move || s.busy.get())
+                                        .relative()
                                         .size(px(28.0))
                                         .rounded_full()
                                         .items_center()
                                         .justify_center()
                                         .bg(move || tok("glass"))
                                         .border_1()
-                                        .border_color(move || tok("separator").opacity(0.5))
+                                        .border_color(move || {
+                                            if prompting() { tok("touchid").opacity(0.35) } else { tok("separator").opacity(0.5) }
+                                        })
                                         .shadow([soft_shadow(3.0, 6.0, 0.10)])
                                         .text_color(move || tok("touchid"))
                                         .hover(|st| st.scale(1.08))
                                         .active(|st| st.scale(0.96))
                                         .focus(|st| st.border_color(move || theme().ring))
                                         .on_press(move || s.authorize_touch_id())
-                                        .child(crate::icons::touch_id_glyph(19.5)),
+                                        .child(crate::icons::touch_id_glyph(19.5))
+                                        .child(when(prompting, move || {
+                                            view()
+                                                .absolute()
+                                                .top(px(0.0))
+                                                .left(px(0.0))
+                                                .pointer_events(PointerEvents::None)
+                                                .child(ring_spinner(28.0, move || tok("touchid")))
+                                        })),
                                 )
                             },
                         )))

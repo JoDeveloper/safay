@@ -1004,12 +1004,30 @@ pub fn spinner(size: f32) -> impl IntoElement {
 /// As [`spinner`], in `color` (on a filled button, its label's color).
 pub fn spinner_in(size: f32, color: impl Fn() -> AdaptiveColor + 'static) -> impl IntoElement {
     let angle = signal(0.0_f32);
-    set_interval(std::time::Duration::from_millis(80), move || {
-        angle.update(|a| *a = (*a + std::f32::consts::PI / 6.0) % std::f32::consts::TAU)
-    });
+    if !reduce_motion() {
+        set_interval(std::time::Duration::from_millis(80), move || {
+            angle.update(|a| *a = (*a + std::f32::consts::PI / 6.0) % std::f32::consts::TAU)
+        });
+    }
     view().size(px(size)).rotate(move || angle.get()).child(
         svg(nsh_core::element::ImageSrc::svg_markup(
             "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='3' stroke-linecap='round'><path d='M12 3a9 9 0 1 1-9 9' /></svg>",
+        ))
+        .size(px(size))
+        .text_color(color),
+    )
+}
+/// A thin rotating arc hugging a round button while a system prompt (such as Windows Hello) is opening.
+pub fn ring_spinner(size: f32, color: impl Fn() -> AdaptiveColor + 'static) -> impl IntoElement {
+    let angle = signal(0.0_f32);
+    if !reduce_motion() {
+        set_interval(std::time::Duration::from_millis(45), move || {
+            angle.update(|a| *a = (*a + std::f32::consts::PI / 10.0) % std::f32::consts::TAU)
+        });
+    }
+    view().size(px(size)).pointer_events(PointerEvents::None).rotate(move || angle.get()).child(
+        svg(nsh_core::element::ImageSrc::svg_markup(
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.2' stroke-linecap='round'><path d='M20 1.5 A18.5 18.5 0 0 1 38.5 20' /></svg>",
         ))
         .size(px(size))
         .text_color(color),

@@ -112,13 +112,16 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   shortcut is recorded, the registered shortcuts are lifted so the key reaches the field.
 - "Unlock with Windows Hello" wraps the vault key with a 32-byte key that a platform passkey releases only after Hello
   succeeds (WebAuthn hmac-secret, AES-GCM). It needs WebAuthn API 4 or later; without that API, or without a platform
-  authenticator, the switch stays off. Turning it on asks twice (create the passkey, then release the key). Unlocking
-  asks once. A yes-or-no check is not used. The system dialog does not show Safay's own reason text.
+  authenticator, the switch stays off. Because enrolling requires an interactive Hello prompt, it is off by default on
+  Windows and runs only when the user turns it on (in Settings, or once right after onboarding if opted in there). On
+  WebAuthn API 8 and later, enrollment asks once (evaluating hmac-secret during credential creation); older APIs fall
+  back to two prompts. Unlocking asks once. A yes-or-no check is not used. The system dialog does not show Safay's own
+  reason text.
 - Every Hello prompt runs on one thread of Safay's own (a single-threaded COM apartment with a message queue), and the
-  prompt is brought in front of Safay as it opens; pressing the button while one is open brings it forward. A new
-  passkey replaces the earlier ones of the same app, which a changed password or a restored backup leaves behind.
-  `--preview` uses passkeys of its own. If wrapping the key is canceled, Safay asks again after the next lock or when
-  the switch is turned on. The tray panel stays open while its prompt is shown.
+  prompt is brought in front of Safay as it opens; pressing the button while one is open brings it forward. Locking the
+  vault cancels any in-flight prompt via `WebAuthNCancelCurrentOperation`, and canceling or failing enrollment leaves
+  the switch off without removing earlier passkeys. Earlier passkeys for the same app are removed only after a new
+  wrapped key has been saved. `--preview` uses passkeys of its own. The tray panel stays open while its prompt is shown.
 - `scripts/package.py` writes the folder, `Safay-<version>-windows-<arch>.zip` (the update archive), and, when Inno
   Setup 6 is installed, `Safay-<version>-windows-<arch>-setup.exe`. The setup installs for the current user, asks
   where to put it, and suggests `%LOCALAPPDATA%\Programs\Safay`. Uninstalling leaves the vault in place. Self-updates

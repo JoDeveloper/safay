@@ -47,7 +47,8 @@ pub struct Preferences {
     pub dock_icon: DockIcon,
     /// Start without opening the main window; only the tray entry appears.
     pub background_launch: bool,
-    /// Touch ID unlock where the hardware is present (default on).
+    /// Biometric unlock where the hardware is present (default on where enrollment is silent; off on Windows, where
+    /// enabling it opens a Windows Hello prompt).
     pub touch_id: bool,
     /// Opens the menu bar panel (default ⌥⌘Z).
     pub hotkey_panel: Option<Hotkey>,
@@ -90,7 +91,7 @@ impl Default for Preferences {
             tray_icon: true,
             dock_icon: DockIcon::MainWindow,
             background_launch: false,
-            touch_id: true,
+            touch_id: !cfg!(target_os = "windows"),
             hotkey_panel: Some(Hotkey { key: 6, modifiers: 0x100 | 0x800 }),
             hotkey_main: Some(Hotkey { key: 7, modifiers: 0x100 | 0x800 }),
             hotkey_capture: Some(Hotkey { key: 0, modifiers: 0x100 | 0x800 }),
