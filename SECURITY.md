@@ -212,17 +212,15 @@ Tests use public RFC vectors and synthetic data only. Real vaults, keys and prod
 appear in tests, traces, screenshots or bug reports. The NSH test and preview runners, and `make preview`, use an
 in-memory vault and credential store.
 
-## Code signing policy
+## Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
-
-- **Committers and reviewers**: [gicek](https://github.com/gicek)
-- **Approvers**: [gicek](https://github.com/gicek)
-- **Build and verification**: Windows release binaries (`safay.exe` and its Inno Setup installer) are built from the
-  public repository on GitHub-hosted runners by `.github/workflows/windows-release.yml` without cross-run build caches,
-  enforcing matching PE `ProductName` and `ProductVersion` metadata (`.signpath/`). Every release signing request
-  requires manual approval.
-- **Privacy policy**: This program will not transfer any information to other networked systems unless specifically
-  requested by the user or the person installing or operating it. See the
-  [Privacy Policy](https://safay.gicek.com/privacy/) and the [Network](#network) section above for details.
+- **macOS**: signed with an Apple Developer ID and notarized by Apple; the DMG is stapled.
+- **iPhone and iPad**: signed and delivered by the App Store.
+- **Android**: the APKs are signed with Safay's own app-signing key; a newer APK installs over an older one only when
+  its signature matches.
+- **Windows and Linux**: not code-signed. The packages are built from the public repository on GitHub-hosted runners
+  (`.github/workflows/windows-release.yml` and `linux-release.yml`), without a cache from earlier runs. GitHub shows
+  each release file's SHA-256 digest, and the Linux install script checks the download against it. Windows may show a
+  SmartScreen warning on first launch.
+- **Updates** on every desktop system are verified against Safay's update-signing key before they install (see
+  [Network](#network)).

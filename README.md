@@ -16,7 +16,7 @@ renders native windows on macOS, Windows and Linux, and a phone interface of its
 | **iPhone and iPad**, iOS 15 or later | [Safay on the App Store](https://apps.apple.com/app/id6840362118). Free; the App Store installs it and keeps it up to date. |
 | **Android** 12 or later | `Safay-<version>-android-arm64-v8a.apk` from the [latest release](https://github.com/gicek/safay/releases/latest) (`armeabi-v7a` for older 32-bit phones); Google Play is coming. Both are signed with the same key, so either one updates the other. |
 | **Linux**, x86-64 | Run `curl -fsSL https://safay.gicek.com/install.sh \| sh`. It installs the latest release for you, without sudo, adds Safay to your app launcher, and checks the download against the release's checksum. Or take `Safay-<version>-linux-x86_64.AppImage` from the [latest release](https://github.com/gicek/safay/releases/latest). Runs on Ubuntu 24.04, Debian 13, Fedora 40, openSUSE Tumbleweed, Arch Linux and newer, with GTK 4 and GStreamer from your system; see [Platforms](docs/PLATFORMS.md#linux-details). |
-| **Windows** 10 version 1809 or later, x86-64 | `Safay-<version>-windows-x86_64-setup.exe` from the [latest release](https://github.com/gicek/safay/releases/latest): it installs for your account, without administrator rights, and adds an uninstaller. Not code-signed yet, so SmartScreen may warn on first launch; signing is coming (see [Code signing policy](#code-signing-policy)). Tested on Windows 11. |
+| **Windows** 10 version 1809 or later, x86-64 | `Safay-<version>-windows-x86_64-setup.exe` from the [latest release](https://github.com/gicek/safay/releases/latest): it installs for your account, without administrator rights, and adds an uninstaller. Not code-signed, so SmartScreen may warn on first launch (see [Code signing](SECURITY.md#code-signing)). Tested on Windows 11. |
 
 On macOS, on its second launch Safay asks whether to check for updates once a day; each new version then opens in its update
 window, or downloads and installs on its own if you choose. The other files on each release — the zip, the `.tar.gz` update archive and `latest.json` — are for the
@@ -89,17 +89,6 @@ All screenshots use synthetic accounts.
 | [Launcher integrations](integrations/README.md) | Alfred, Raycast and Tinycast |
 | [Contributing](CONTRIBUTING.md) | How to propose changes |
 
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
-
-- **Committers and reviewers**: [gicek](https://github.com/gicek)
-- **Approvers**: [gicek](https://github.com/gicek)
-- **Privacy policy**: This program will not transfer any information to other networked systems unless specifically
-  requested by the user or the person installing or operating it. See the
-  [Privacy Policy](https://safay.gicek.com/privacy/) and [SECURITY.md](SECURITY.md#code-signing-policy) for details.
 
 ## License
 

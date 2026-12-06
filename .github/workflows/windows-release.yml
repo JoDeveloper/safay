@@ -3,15 +3,6 @@ name: Windows release
 on:
   workflow_dispatch:
     inputs:
-      signing_policy:
-        description: SignPath signing policy (release-signing, test-signing, or none for unsigned)
-        type: choice
-        required: true
-        default: release-signing
-        options:
-          - release-signing
-          - test-signing
-          - none
       update_url:
         description: HTTPS update manifest URL embedded in the release package (empty disables self-update)
         type: string
@@ -20,12 +11,10 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  build-and-sign:
-    # GitHub-hosted runner with no cross-run build cache so SignPath Origin Verification can trace
-    # every signed binary directly to this repository commit.
+  build:
+    # A release package is built from scratch on a GitHub-hosted runner, never from a cache of an earlier run.
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -41,7 +30,7 @@ jobs:
           if (-not $version) { throw "nsh.json has no version" }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "build=$build" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Building Safay $version (build $build), policy=${{ inputs.signing_policy }}"
+          Write-Host "Building Safay $version (build $build)"
 
       - name: Install Rust 1.100.0
         shell: pwsh
@@ -73,6 +62,7 @@ jobs:
         shell: pwsh
         run: cargo build --release --locked
 
+      # build.rs embeds the product name and version that Explorer shows in the file's properties.
       - name: Verify executable version metadata
         shell: pwsh
         run: |
@@ -84,57 +74,12 @@ jobs:
           if ($name -ne "Safay") { throw "Expected ProductName 'Safay', got '$name'" }
           if ($ver -ne "${{ steps.meta.outputs.version }}") { throw "Expected ProductVersion '${{ steps.meta.outputs.version }}', got '$ver'" }
 
-      - name: Upload unsigned safay.exe
-        if: inputs.signing_policy != 'none'
-        id: upload-exe
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: safay-exe-unsigned-${{ steps.meta.outputs.version }}
-          path: target/release/safay.exe
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Sign safay.exe with SignPath
-        if: inputs.signing_policy != 'none'
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'safay' }}
-          signing-policy-slug: ${{ inputs.signing_policy }}
-          artifact-configuration-slug: safay-exe
-          github-artifact-id: ${{ steps.upload-exe.outputs.artifact-id }}
-          parameters: |
-            version: ${{ toJSON(steps.meta.outputs.version) }}
-          skip-decompress: true
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 7200
-          output-artifact-directory: build/signed-exe
-
-      - name: Verify safay.exe Authenticode signature
-        if: inputs.signing_policy != 'none'
-        shell: pwsh
-        run: |
-          $signed = Get-ChildItem build/signed-exe -Filter *.exe -Recurse | Select-Object -First 1
-          if (-not $signed) { throw "Signed safay.exe not found in build/signed-exe" }
-          $sig = Get-AuthenticodeSignature $signed.FullName
-          Write-Host "safay.exe signature status=$($sig.Status) subject=$($sig.SignerCertificate.Subject)"
-          if (-not $sig.SignerCertificate) { throw "safay.exe has no Authenticode signature" }
-          if ("${{ inputs.signing_policy }}" -eq "release-signing" -and $sig.Status -ne "Valid") {
-            throw "Expected Valid release signature on safay.exe, got $($sig.Status)"
-          }
-
       - name: Package zip and Inno Setup installer
         shell: pwsh
         env:
           SAFAY_UPDATE_URL: ${{ inputs.update_url }}
         run: |
-          if ("${{ inputs.signing_policy }}" -ne "none") {
-            $exe = (Get-ChildItem build/signed-exe -Filter *.exe -Recurse | Select-Object -First 1).FullName
-          } else {
-            $exe = (Resolve-Path "target\release\safay.exe").Path
-          }
+          $exe = (Resolve-Path "target\release\safay.exe").Path
           python scripts/package.py --release --exe "$exe" --out build/dist
           $setup = (Resolve-Path "build\dist\Safay-${{ steps.meta.outputs.version }}-windows-x86_64-setup.exe").Path
           $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($setup)
@@ -144,56 +89,16 @@ jobs:
           if ($name -ne "Safay") { throw "Expected setup ProductName 'Safay', got '$name'" }
           if ($ver -ne "${{ steps.meta.outputs.version }}") { throw "Expected setup ProductVersion '${{ steps.meta.outputs.version }}', got '$ver'" }
 
-      - name: Upload unsigned installer
-        if: inputs.signing_policy != 'none'
-        id: upload-installer
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: safay-setup-unsigned-${{ steps.meta.outputs.version }}
-          path: build/dist/Safay-${{ steps.meta.outputs.version }}-windows-x86_64-setup.exe
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Sign installer with SignPath
-        if: inputs.signing_policy != 'none'
-        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'safay' }}
-          signing-policy-slug: ${{ inputs.signing_policy }}
-          artifact-configuration-slug: safay-installer
-          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
-          parameters: |
-            version: ${{ toJSON(steps.meta.outputs.version) }}
-          skip-decompress: true
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 7200
-          output-artifact-directory: build/signed-installer
-
-      - name: Replace installer with signed copy and write checksums
+      - name: Write checksums
         shell: pwsh
         run: |
           $version = "${{ steps.meta.outputs.version }}"
           $build = "${{ steps.meta.outputs.build }}"
           $zipPath = (Resolve-Path "build\dist\Safay-$version-windows-x86_64.zip").Path
           $setupPath = (Resolve-Path "build\dist\Safay-$version-windows-x86_64-setup.exe").Path
-          if ("${{ inputs.signing_policy }}" -ne "none") {
-            $signed = Get-ChildItem build/signed-installer -Filter *.exe -Recurse | Select-Object -First 1
-            if (-not $signed) { throw "Signed setup exe not found in build/signed-installer" }
-            $sig = Get-AuthenticodeSignature $signed.FullName
-            Write-Host "setup.exe signature status=$($sig.Status) subject=$($sig.SignerCertificate.Subject)"
-            if (-not $sig.SignerCertificate) { throw "setup.exe has no Authenticode signature" }
-            if ("${{ inputs.signing_policy }}" -eq "release-signing" -and $sig.Status -ne "Valid") {
-              throw "Expected Valid release signature on setup.exe, got $($sig.Status)"
-            }
-            Copy-Item $signed.FullName $setupPath -Force
-          }
           $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
           $setupHash = (Get-FileHash $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
           $updater = if ("${{ inputs.update_url }}") { "yes" } else { "no" }
-          $signedFlag = if ("${{ inputs.signing_policy }}" -ne "none") { "yes" } else { "no" }
           $envPath = "build\dist\Safay-$version-windows.env"
           @(
             "VERSION=$version"
@@ -204,15 +109,14 @@ jobs:
             "MANIFEST=none"
             "PACKAGE=Safay-$version-windows-x86_64-setup.exe"
             "PACKAGE_SHA256=$setupHash"
-            "SIGNED=$signedFlag"
-            "SIGNING_POLICY=${{ inputs.signing_policy }}"
+            "SIGNED=no"
           ) | Set-Content -Path $envPath -Encoding utf8
           Get-Content $envPath
 
       - name: Upload Windows release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Safay-${{ steps.meta.outputs.version }}-windows-x86_64-${{ inputs.signing_policy }}
+          name: Safay-${{ steps.meta.outputs.version }}-windows-x86_64
           path: |
             build/dist/Safay-${{ steps.meta.outputs.version }}-windows-x86_64.zip
             build/dist/Safay-${{ steps.meta.outputs.version }}-windows-x86_64-setup.exe
