@@ -32,11 +32,14 @@
     if (event.key === "Escape") document.querySelectorAll(".lang-menu[open]").forEach((menu) => menu.removeAttribute("open"));
   });
 
-  // On Android the download buttons offer the APK, and on iPhone and iPad the App Store; their notes say what each needs.
-  // iPadOS reports itself as a Mac, so a touch screen tells the two apart.
+  // On Android the download buttons offer the APK, on iPhone and iPad the App Store, and on Windows and Linux their
+  // setup program and AppImage; their notes say what each needs. iPadOS reports itself as a Mac, so a touch screen tells
+  // the two apart. ChromeOS also reports Linux, but runs Android apps: it keeps the Mac default.
   const ua = navigator.userAgent;
   const device = /Android/i.test(ua) ? "android"
-    : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios" : null;
+    : /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios"
+    : /Windows/.test(ua) ? "windows"
+    : /Linux/.test(ua) && !/CrOS/.test(ua) ? "linux" : null;
   if (device) {
     document.querySelectorAll(`[data-${device}-href]`).forEach((link) => { link.href = link.dataset[`${device}Href`]; });
     document.querySelectorAll(`[data-${device}-text]`).forEach((element) => { element.textContent = element.dataset[`${device}Text`]; });

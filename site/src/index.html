@@ -19,14 +19,14 @@
             <span class="h1-sub">{{hero_title_sub}}</span>
           </h1>
           <div class="cta-row">
-            <a class="button" href="{{@link mac}}" data-android-href="{{@link android}}" data-device-hide="ios">
+            <a class="button" href="{{@link mac}}" data-android-href="{{@link android}}" data-windows-href="{{@link windows}}" data-linux-href="{{@link linux}}" data-device-hide="ios">
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              <span data-android-text="{{dl_android_cta}}">{{hero_cta}}</span>
+              <span data-android-text="{{dl_android_cta}}" data-windows-text="{{dl_windows_cta}}" data-linux-text="{{dl_linux_cta}}">{{hero_cta}}</span>
             </a>
             <a class="store-badge store-badge-large" href="{{@link app_store}}" data-device-only="ios" hidden><img src="/assets/badges/app-store-{{@lang}}.svg" width="{{store_badge_width_large}}" height="52" alt="{{dl_ios_cta}}"></a>
             <a class="text-link" href="{{@link repository}}">{{hero_source}} <span aria-hidden="true">→</span></a>
           </div>
-          <p class="fine" data-android-text="{{hero_cta_note_android}}" data-ios-text="{{hero_cta_note_ios}}">{{hero_cta_note}}</p>
+          <p class="fine" data-android-text="{{hero_cta_note_android}}" data-ios-text="{{hero_cta_note_ios}}" data-windows-text="{{hero_cta_note_windows}}" data-linux-text="{{hero_cta_note_linux}}">{{hero_cta_note}}</p>
 {{@include stores}}
         </div>
         <div class="wrap-wide">
@@ -205,6 +205,26 @@
                 <span>{{dl_mac_cta}}</span>
               </a>
               <p class="fine">{{dl_mac_note}}</p>
+            </li>
+            <li class="platform" data-platform="windows">
+              <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 20h6m-3-3.5V20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <h3>Windows</h3>
+              <p class="platform-req">{{dl_windows_req}}</p>
+              <a class="button" href="{{@link windows}}">
+                <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>{{dl_mac_cta}}</span>
+              </a>
+              <p class="fine">{{dl_windows_note}}</p>
+            </li>
+            <li class="platform" data-platform="linux">
+              <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15H17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <h3>Linux</h3>
+              <p class="platform-req">{{dl_linux_req}}</p>
+              <a class="button" href="{{@link linux}}">
+                <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16.5h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span>{{dl_linux_button}}</span>
+              </a>
+              <p class="fine">{{dl_linux_note}}<code class="command">curl -fsSL https://safay.gicek.com/install.sh | sh</code></p>
             </li>
             <li class="platform" data-platform="ios">
               <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="13" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14.5" y="9" width="7" height="12" rx="1.6" style="fill: var(--platform-bg)" stroke="currentColor" stroke-width="1.6"/></svg>

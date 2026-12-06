@@ -448,9 +448,13 @@ kbd {
 .download-head { margin-bottom: clamp(32px, 4vw, 48px); }
 /* One card per released platform: what it needs, how to get it, how it updates. The card for this device carries
    the accent. */
-.platforms { --platform-bg: var(--bg); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.platforms { --platform-bg: var(--bg); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .platform { display: grid; grid-template-rows: auto auto auto 52px 1fr; justify-items: start; align-items: start; gap: 6px; padding: 28px 26px 26px; border-radius: var(--r-lg); background: var(--platform-bg); box-shadow: inset 0 0 0 1px var(--line); }
 .platform.is-current { box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* Desktops three across, then the phones and tablets two across. */
+.platform { grid-column: span 2; }
+.platform[data-platform="ios"], .platform[data-platform="android"] { grid-column: span 3; }
+.platform .command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--surface); color: var(--ink); font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
 .platform-icon { width: 28px; height: 28px; margin-bottom: 8px; color: var(--accent-ink); }
 .platform h3 { font-size: 20px; letter-spacing: -0.012em; }
 .platform-req { color: var(--ink-2); font-size: 15px; margin-bottom: 14px; }
@@ -473,7 +477,7 @@ kbd {
 @media (max-width: 900px) {
   .two-col { grid-template-columns: minmax(0, 1fr); }
   .platforms { grid-template-columns: minmax(0, 1fr); }
-  .platform { grid-template-rows: none; }
+  .platform, .platform[data-platform="ios"], .platform[data-platform="android"] { grid-template-rows: none; grid-column: auto; }
   /* One column: this device's card first. */
   .platform.is-current { order: -1; }
   .download-more span { flex-basis: 100%; }

@@ -16,4 +16,7 @@ mac = "https://github.com/gicek/safay/releases/latest/download/Safay-{version}.d
 app_store = "https://apps.apple.com/app/id6840362118"
 # GitHub Releases: the Android APKs from `make release-android`, one per ABI.
 android = "https://github.com/gicek/safay/releases/latest/download/Safay-{version}-android-arm64-v8a.apk"
+# GitHub Releases: the Windows setup program and the Linux AppImage from the "Windows release" and "Linux release" workflows.
+windows = "https://github.com/gicek/safay/releases/latest/download/Safay-{version}-windows-x86_64-setup.exe"
+linux = "https://github.com/gicek/safay/releases/latest/download/Safay-{version}-linux-x86_64.AppImage"
 android_32 = "https://github.com/gicek/safay/releases/latest/download/Safay-{version}-android-armeabi-v7a.apk"
