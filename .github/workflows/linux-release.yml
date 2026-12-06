@@ -1,0 +1,59 @@
+name: Linux release
+
+on:
+  workflow_dispatch:
+    inputs:
+      update_url:
+        description: HTTPS update manifest URL embedded in the release package (empty disables self-update)
+        type: string
+        required: false
+        default: https://github.com/gicek/safay/releases/latest/download/latest.json
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # scripts/linux_build.py builds in an Ubuntu 24.04 container (glibc 2.39, GTK 4.14), so the runner's own release
+    # does not matter; it only needs Docker.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read release metadata
+        id: meta
+        run: echo "version=$(python3 -c 'import json; print(json.load(open("nsh.json"))["version"])')" >> "$GITHUB_OUTPUT"
+
+      # The container reads local.toml and cloud-keys.toml from the mounted repository, not the runner's environment.
+      # Without the SAFAY_CLOUD_KEYS secret the package has no Dropbox, OneDrive or Google Drive.
+      - name: Release settings
+        env:
+          UPDATE_URL: ${{ inputs.update_url }}
+          CLOUD_KEYS: ${{ secrets.SAFAY_CLOUD_KEYS }}
+        run: |
+          printf '[release]\nupdate_url = "%s"\n' "$UPDATE_URL" > local.toml
+          cat local.toml
+          if [ -n "$CLOUD_KEYS" ]; then
+            printf '%s\n' "$CLOUD_KEYS" > cloud-keys.toml
+            echo "cloud-keys.toml written from SAFAY_CLOUD_KEYS"
+          else
+            echo "::warning::SAFAY_CLOUD_KEYS is not set; the package has no third-party cloud storage"
+          fi
+
+      - name: Tests and release package
+        run: python3 scripts/linux_build.py
+
+      - name: Show release metadata
+        run: cat "build/dist/Safay-${{ steps.meta.outputs.version }}-linux.env"
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Safay-${{ steps.meta.outputs.version }}-linux-x86_64
+          path: |
+            build/dist/Safay-${{ steps.meta.outputs.version }}-linux-x86_64.tar.gz
+            build/dist/Safay-${{ steps.meta.outputs.version }}-linux-x86_64.AppImage
+            build/dist/Safay-${{ steps.meta.outputs.version }}-linux.env
+          if-no-files-found: error
+          retention-days: 30

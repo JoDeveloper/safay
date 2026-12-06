@@ -51,6 +51,20 @@ jobs:
           rustc --version
           cargo --version
 
+      # build.rs compiles the OAuth clients for Dropbox, OneDrive and Google Drive in from cloud-keys.toml; without the
+      # SAFAY_CLOUD_KEYS secret the package has none of them.
+      - name: Cloud storage clients
+        shell: pwsh
+        env:
+          CLOUD_KEYS: ${{ secrets.SAFAY_CLOUD_KEYS }}
+        run: |
+          if ($env:CLOUD_KEYS) {
+            [System.IO.File]::WriteAllText("cloud-keys.toml", $env:CLOUD_KEYS + "`n")
+            Write-Host "cloud-keys.toml written from SAFAY_CLOUD_KEYS"
+          } else {
+            Write-Host "::warning::SAFAY_CLOUD_KEYS is not set; the package has no third-party cloud storage"
+          }
+
       - name: Run workspace tests
         shell: pwsh
         run: cargo test --workspace --locked

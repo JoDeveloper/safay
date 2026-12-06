@@ -245,6 +245,8 @@ Configure these repository settings in GitHub once SignPath Foundation approves 
 - Secret `SIGNPATH_API_TOKEN`: API token of a SignPath submitter account.
 - Variable `SIGNPATH_ORGANIZATION_ID`: SignPath organization UUID.
 - Variable `SIGNPATH_PROJECT_SLUG`: SignPath project slug (defaults to `safay`).
+- Secret `SAFAY_CLOUD_KEYS` (also used by the "Linux release" workflow): the full text of `cloud-keys.toml`, written
+  into the checkout before the build so the package has Dropbox, OneDrive and Google Drive; without it they are hidden.
 - In SignPath's GitHub Trusted Build System policy, require GitHub-hosted runners (`require_github_hosted: true`),
   disallow re-runs (`disallow_reruns: true`), restrict `release-signing` to the default branch, and require manual
   approval on every release signing request.
@@ -269,7 +271,9 @@ On Linux and Windows, `python3 scripts/release.py` runs the tests and writes tha
 release must not need a newer glibc than 2.39, so `python3 scripts/linux_build.py` runs `scripts/release.py` in an
 Ubuntu 24.04 container (`scripts/linux-build.Dockerfile`, with the pinned Rust and the machine's `appimagetool`, x86-64
 or ARM64); a release built on a newer system stops with an error. `--package` builds only the release package, into
-`build/linux/release/`. The manifest lists every platform's archive of the version found in `build/dist/`: copy the
+`build/linux/release/`. The "Linux release" workflow (`.github/workflows/linux-release.yml`, run by hand) does the same
+on a GitHub-hosted runner, with the update source as its input, and keeps the x86-64 archive, AppImage and `.env` as a
+run artifact. The manifest lists every platform's archive of the version found in `build/dist/`: copy the
 Linux and Windows archives there on the Mac before `make release` (or run `--manifest-only` afterwards), since the
 update-signing key stays on one machine. A system without the key writes no manifest and says so.
 
