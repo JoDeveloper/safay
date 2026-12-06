@@ -107,7 +107,8 @@ mod tests {
         net::TcpListener,
     };
 
-    /// A one-shot plain-HTTP server on the loopback interface that answers with `reply`.
+    /// A one-shot plain-HTTP server on the loopback interface that answers with `reply`. It reads the whole request,
+    /// body included: Windows resets a connection closed with unread data, and the client would see no response.
     fn serve(reply: Vec<u8>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}/", listener.local_addr().unwrap());
@@ -115,9 +116,16 @@ mod tests {
             let (stream, _) = listener.accept().unwrap();
             let mut reader = BufReader::new(stream.try_clone().unwrap());
             let mut line = String::new();
+            let mut length = 0;
             while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                if let Some((name, value)) = line.split_once(':')
+                    && name.eq_ignore_ascii_case("content-length")
+                {
+                    length = value.trim().parse().unwrap_or(0);
+                }
                 line.clear();
             }
+            drop(std::io::Read::read_exact(&mut reader, &mut vec![0; length]));
             let mut stream = stream;
             drop(stream.write_all(&reply));
         });
