@@ -1,13 +1,17 @@
 name: Desktop verification
 on:
+  # Branches only: a release tag points at a commit main has already verified, and each system's release package is
+  # built by its own release workflow (or `make release`), not here.
   push:
+    branches: ["**"]
   pull_request:
 permissions:
   contents: read
 concurrency:
-  # A newer push to the same branch or tag supersedes a run still in progress.
+  # A newer push to a branch supersedes its run still in progress, except on main: every main run finishes, so the
+  # caches it saves are always there for the next one.
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   macos:
     runs-on: macos-15
@@ -24,13 +28,19 @@ jobs:
       # finds, so a restored checkout would change the key and miss the cache.
       - name: Cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Branches and pull requests read main's cache; saving only from main keeps one copy per system under the
+          # repository's cache limit. A failing test still leaves the dependencies built for the next run.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
       - name: Pinned NSH commit
         id: nsh
         run: echo "commit=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import install_nsh; print(install_nsh.pinned_commit())')" >> "$GITHUB_OUTPUT"
       # The NSH checkout and its CLI, without the build's intermediate files; install_nsh.py keeps a CLI built from the
       # pinned commit.
       - name: NSH CLI cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: nsh-cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .nsh/toolchain/source
@@ -43,6 +53,16 @@ jobs:
           # NSH's release profile is fat LTO with one codegen unit; CI only runs the CLI, so it skips that optimization.
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      # Saved as soon as it is built, so a later failure does not rebuild it next time (about 15 minutes).
+      - name: Save NSH CLI
+        if: steps.nsh-cli.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .nsh/toolchain/source
+            !.nsh/toolchain/source/target
+            .nsh/toolchain/source/target/release/nsh
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-rust-1.100.0-${{ steps.nsh.outputs.commit }}
       # The app's generated NSH workspace (development host, headless runner) builds into its own target directory.
       - name: NSH workspace cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -66,10 +86,6 @@ jobs:
         run: python3 scripts/nsh.py test App.test.tsx
       - name: macOS native UI
         run: python3 scripts/nsh.py test App.test.tsx --target macos
-      # Thin LTO with one codegen unit takes minutes; release tags check it, branch pushes skip it.
-      - name: Production build
-        if: startsWith(github.ref, 'refs/tags/')
-        run: cargo build --release --locked
 
   linux:
     runs-on: ubuntu-24.04
@@ -103,11 +119,17 @@ jobs:
         run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy
       - name: Cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Branches and pull requests read main's cache; saving only from main keeps one copy per system under the
+          # repository's cache limit. A failing test still leaves the dependencies built for the next run.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
       - name: Pinned NSH commit
         id: nsh
         run: echo "commit=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import install_nsh; print(install_nsh.pinned_commit())')" >> "$GITHUB_OUTPUT"
       - name: NSH CLI cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: nsh-cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .nsh/toolchain/source
@@ -119,6 +141,16 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      # Saved as soon as it is built, so a later failure does not rebuild it next time (about 15 minutes).
+      - name: Save NSH CLI
+        if: steps.nsh-cli.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .nsh/toolchain/source
+            !.nsh/toolchain/source/target
+            .nsh/toolchain/source/target/release/nsh
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-rust-1.100.0-${{ steps.nsh.outputs.commit }}
       - name: NSH workspace cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -144,13 +176,11 @@ jobs:
           GSK_RENDERER: cairo
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a dbus-run-session -- python3 scripts/nsh.py test App.test.tsx --target linux
-      - name: Production build
-        if: startsWith(github.ref, 'refs/tags/')
-        run: cargo build --release --locked
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 90
+    # A cold run builds everything from source in about 70 minutes; cached runs take a fraction of that.
+    timeout-minutes: 120
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       LIBCLANG_PATH: C:\Program Files\LLVM\bin
@@ -163,6 +193,11 @@ jobs:
           rustup default 1.100.0
       - name: Cargo cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Branches and pull requests read main's cache; saving only from main keeps one copy per system under the
+          # repository's cache limit. A failing test still leaves the dependencies built for the next run.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
       - name: Pinned NSH commit
         id: nsh
         shell: pwsh
@@ -170,7 +205,8 @@ jobs:
           $commit = python -c 'import sys; sys.path.insert(0, "scripts"); import install_nsh; print(install_nsh.pinned_commit())'
           "commit=$commit" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: NSH CLI cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: nsh-cli
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .nsh/toolchain/source
@@ -183,6 +219,16 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      # Saved as soon as it is built, so a later failure does not rebuild it next time (about 15 minutes).
+      - name: Save NSH CLI
+        if: steps.nsh-cli.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .nsh/toolchain/source
+            !.nsh/toolchain/source/target
+            .nsh/toolchain/source/target/release/nsh.exe
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-rust-1.100.0-${{ steps.nsh.outputs.commit }}
       - name: NSH workspace cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -217,10 +263,6 @@ jobs:
       - name: Windows native UI
         shell: pwsh
         run: python scripts/nsh.py test App.test.tsx --target windows
-      - name: Production build
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: cargo build --release --locked
 
   dependencies:
     runs-on: ubuntu-24.04
