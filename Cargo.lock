@@ -5302,7 +5302,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "safay"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "ashpd",
  "base64 0.22.1",
@@ -5359,7 +5359,7 @@ dependencies = [
 
 [[package]]
 name = "safay-app"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "cloudset",
  "getrandom 0.4.3",
@@ -5374,7 +5374,7 @@ dependencies = [
 
 [[package]]
 name = "safay-core"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "aes 0.9.3",
  "aes-gcm",

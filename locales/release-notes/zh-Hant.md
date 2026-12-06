@@ -3,6 +3,25 @@
 Each version's section translates the one in CHANGELOG.md, item for item. The update window shows it to people who use
 Safay in Traditional Chinese.
 
+## [1.8.0] - 2026-12-06
+
+Safay 現已推出 Windows 和 Linux 版，搜尋可以一次查找你的全部帳號。
+
+### 新增
+
+- **Windows**：用安裝程式安裝 Safay，並使用 Windows Hello 解鎖。
+- **Linux**：用 README 裡的一條指令安裝 Safay，或執行 AppImage。
+
+### 變更
+
+- **搜尋**：無論開啟哪個分類，搜尋都會查找你的全部帳號。
+- **更小的 App**：iPhone 和 iPad 上的 Safay 佔用空間減少約三分之一。
+
+### 修正
+
+- 回傳弱 ETag 的 WebDAV 伺服器不再導致誤報同步衝突。
+- 同步衝突時，「備份與同步」會立即載入比對內容。
+
 ## [1.7.0] - 2026-11-30
 
 帳號用久了會提醒你更換密鑰；在 Mac 鎖定畫面上可以直接用 Touch ID 解鎖。

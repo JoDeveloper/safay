@@ -91,7 +91,7 @@
   "dl_android_req": "Android 12 或更高版本",
   "dl_changelog": "更新说明",
   "dl_all_releases": "所有版本",
-  "dl_more": "Windows 和 Linux 版即将推出。",
+  "dl_more": "Windows 和 Linux 版：在发布页下载安装程序或 AppImage。",
   "platform_ios": "iPhone 和 iPad",
   "dl_android_cta": "下载 Android 版",
   "dl_ios_cta": "在 App Store 下载",

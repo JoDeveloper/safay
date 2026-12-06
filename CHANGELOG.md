@@ -5,28 +5,24 @@ and versions follow [Semantic Versioning](https://semver.org/). A release's sect
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-06
+
+Install Safay on Windows and Linux, and search all your accounts at once.
+
 ### Added
 
-- **Windows**: install Safay with a setup program and choose the folder it uses.
-- **Linux**: install Safay with one command from the README, or run it from a single AppImage file.
+- **Windows**: install Safay with a setup program and unlock it with Windows Hello.
+- **Linux**: install Safay with one command from the README, or run the AppImage.
 
 ### Changed
 
-- **Empty vault**: an empty vault shows the shield and "No 2FA accounts yet".
-- **Search**: searching looks through all your accounts, whichever category you have open.
-- **Smaller app**: Safay for iPhone and iPad takes about a third less space on your device.
+- **Search**: search looks through all your accounts, whichever category is open.
+- **Smaller app**: Safay for iPhone and iPad takes about a third less space.
 
 ### Fixed
 
-- On Windows, "Unlock with Windows Hello" stays off until you turn it on, asks once on Windows 11, cancels when the vault locks, and shows progress while the system prompt opens.
-- On Windows, copied codes clear from the clipboard when the timer ends, and typing or clicking in Safay keeps it unlocked.
-- On Windows, "Backup & Sync" and "Restore a backup" no longer list iCloud.
-- On WebDAV servers that issue weak ETags right after an upload, consecutive changes upload without a false sync conflict.
-- Opening "Backup & Sync" during a sync conflict loads the comparison right away and explains when both copies have the same accounts and categories.
-- With no camera attached, "Use Camera" on Add Account is dimmed and does not take a press.
-- On phones and tablets, the QR code shows the account's name when you open it from the list.
-- On Linux, Safay locks as soon as you lock the screen on Hyprland, and typing in Safay keeps it unlocked.
-- On Linux, "Turn Off Backup" and other confirmations asked for from a dialog show above it again.
+- WebDAV servers that return weak ETags no longer cause false sync conflicts.
+- During a sync conflict, "Backup & Sync" loads the comparison right away.
 
 ## [1.7.0] - 2026-11-30
 

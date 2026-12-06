@@ -1,11 +1,11 @@
 # Platforms
 
-macOS, Android, and iOS and iPadOS are released. Android and iOS share a phone and tablet interface of their own
+macOS, Windows, Linux, Android, and iOS and iPadOS are released. Android and iOS share a phone and tablet interface of their own
 (`src/mobile`) over the same core, each in its system's look: Android 12 or later gets signed APKs with every release,
 and iOS 15 or later gets the [App Store](https://apps.apple.com/app/id6840362118). Windows and Linux share every desktop
 page and the whole core. Linux (x86-64) is released as an AppImage with an install script and has run end to end on one
-system (see [Linux details](#linux-details)). Windows is not published: it has been verified on Windows 11 across development and release packages (the rows marked
-yes), not yet on Windows 10. CI builds and tests macOS, Windows and Linux. The parts below
+system (see [Linux details](#linux-details)). Windows (x86-64) is released as a setup program and a zip, not yet code-signed; it has been verified on Windows 11
+across development and release packages (the rows marked yes), not yet on Windows 10. CI builds and tests macOS, Windows and Linux. The parts below
 marked *coded* are written and untested on a real system. The interface shows a capability only where
 `platform::supports` (in `src/platform/mod.rs`) says the platform has it.
 
