@@ -26,6 +26,10 @@ framework's text and image buffers and the system clipboard cannot be guaranteed
 - Format v2: AES-256-GCM with a key derived from the master password by Argon2id (time 3, memory 64 MiB, parallelism 1,
   32-byte key), a random 32-byte salt and a 12-byte nonce per write. The envelope holds only the version, algorithm
   names, KDF parameters, salt, nonce, timestamps and ciphertext.
+- Quantum computers: the vault that holds the TOTP secrets, and so every backup and encrypted export, is protected by
+  symmetric cryptography only (Argon2id and AES-256-GCM), with no public-key step for Shor's algorithm to break.
+  Grover's algorithm at most halves the effective key length, which leaves AES-256 at about 128 bits, so a backup
+  stored today stays unreadable later. The strength of the master password remains the practical limit.
 - Only v2 with Argon2id is accepted. KDF parameters read from a file are checked against upper limits (time 10, memory
   256 MiB, parallelism 4) before any work, so a crafted file cannot run for hours or exhaust memory. Files are read up
   to 16 MiB; images up to 4096 × 4096 pixels.
