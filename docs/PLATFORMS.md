@@ -16,7 +16,7 @@ marked *coded* are written and untested on a real system. The interface shows a 
 | Vault, accounts, categories, codes, import and export | Yes | Yes | Yes | Yes (exports go to the share sheet) | Yes (exports go to the share sheet) |
 | Folder backup | Yes | Yes | Yes | — | — |
 | WebDAV, Nextcloud and Synology backup | Yes | Coded (Credential Manager verified) | Yes (the Secret Service: GNOME Keyring, KWallet) | Yes | Yes (the Keychain) |
-| Dropbox, OneDrive, Google Drive | Yes | Coded (sign-in in the browser) | Coded (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Yes (Dropbox app or the system's sign-in session) |
+| Dropbox, OneDrive, Google Drive | Yes | Yes (sign-in in the browser) | Yes (sign-in in the browser) | Yes (Dropbox app or Custom Tab) | Yes (Dropbox app or the system's sign-in session) |
 | iCloud | Yes | — | — | — | Yes |
 | Touch ID / hardware-protected unlock | Touch ID | Windows Hello (a WebAuthn hmac-secret wraps the vault key) | Not planned (no common hardware key API) | Strong biometrics (a Keystore key) | Face ID or Touch ID (a Secure Enclave key) |
 | Lock on sleep, screen lock, user switch | Yes | Coded (`WM_WTSSESSION_CHANGE`, power broadcasts) | Screen lock: yes (Hyprland's session lock; logind and the screensaver services elsewhere). Sleep, user switch: coded (logind) | Yes (screen off) | Yes (device lock) |
@@ -127,6 +127,9 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
   where to put it, and suggests `%LOCALAPPDATA%\Programs\Safay`. Uninstalling leaves the vault in place. Self-updates
   replace the installed folder entry by entry where the user can write, clean up the replaced executable on the next
   start, and offer a download instead when installed in a read-only location.
+- Dropbox, OneDrive and Google Drive sign in in the default browser. The callback schemes are registered under
+  `HKCU\Software\Classes`, and the second launch that the redirect starts hands its link to the running Safay
+  (`platform::windows`).
 
 ## Linux details
 
@@ -202,5 +205,3 @@ On Windows and Linux, Settings opens as a dialog over the main window; macOS use
 3. Verify real sleep, screen lock and user switch events, file dialogs and backup folders under sync clients on Windows,
    and lock events, the clipboard, file dialogs and backup folders under sync clients on GNOME and KDE.
 4. Windows: test updating a published release package from the live update manifest.
-5. Sign in to Dropbox, OneDrive and Google Drive with Safay's client IDs on both systems; on Windows, the callback
-   schemes are registered under `HKCU\Software\Classes` and a second launch hands its link over (`platform::windows`).
